@@ -6,15 +6,15 @@ Blockheads is intended to become an OpenGL game inspired by voxel sandbox games.
 
 ## Project Structure
 
-This repository is currently a clean starting point with no application source, tests, or assets. As the project takes shape, keep production code under a clearly named source directory (such as `src/`), tests under `tests/` or beside the modules they cover, and game assets in `assets/`. Keep rendering, world simulation, worker behavior, input, and UI code in focused modules. Update this guide when the actual layout is established.
+Production C++ code lives in `src/`, with separate modules for startup, rendering, world data, and workers. Add tests under `tests/` or beside the modules they cover, and game assets in `assets/` as those systems are introduced. Keep rendering, world simulation, worker behavior, input, and UI code in focused modules. GLFW currently provides the window, OpenGL context, and event polling.
 
 ## Build, Run, and Development Commands
 
-No build system or package manifest is present yet, so there are no repository commands to run. Once the OpenGL toolchain is selected, document setup and predictable commands for building, running, and testing the game here and in the README. Account for platform-specific graphics dependencies where needed.
+CMake builds the `blockheads` executable. Configure with `cmake -S . -B build`, build with `cmake --build build`, and run with `./build/blockheads`. The current CMake project requires C++20, OpenGL development files, and an installed GLFW 3.3 or newer package; Assimp is fetched during initial configuration. The initial window is 800×600. Document platform-specific graphics dependencies as they are selected.
 
 ## Coding Style
 
-Follow the conventions of the selected language and graphics libraries. Use descriptive names and keep modules focused. Separate simulation and gameplay logic from rendering where practical so world and worker behavior can be reasoned about independently of OpenGL state. Add a formatter or linter configuration once a language stack is chosen; avoid unrelated formatting changes.
+Use C++20 and follow the Google C++ Style Guide. Use `#ifndef`/`#define` include guards named for the header path (for example, `BLOCKHEADS_SRC_WORLD_HPP_`); do not use `#pragma once`. Keep modules focused, and separate simulation and gameplay logic from rendering where practical so world and worker behavior can be reasoned about independently of OpenGL state. Add formatter or linter configuration when tooling is selected; avoid unrelated formatting changes.
 
 ## Testing Guidelines
 

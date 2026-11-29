@@ -3,6 +3,7 @@ cmake_minimum_required(VERSION 3.16)
 project(Blockheads LANGUAGES CXX)
 
 find_package(OpenGL REQUIRED)
+find_package(glfw3 3.3 REQUIRED)
 
 include(FetchContent)
 
@@ -23,7 +24,7 @@ FetchContent_MakeAvailable(assimp)
 
 # Link this target from game targets to use OpenGL and Assimp for model loading.
 add_library(blockheads_graphics_dependencies INTERFACE)
-target_compile_features(blockheads_graphics_dependencies INTERFACE cxx_std_17)
+target_compile_features(blockheads_graphics_dependencies INTERFACE cxx_std_20)
 target_link_libraries(blockheads_graphics_dependencies INTERFACE OpenGL::GL)
 
 # Assimp exports assimp::assimp in current releases; support the plain
@@ -35,3 +36,13 @@ elseif(TARGET assimp)
 else()
     message(FATAL_ERROR "The Assimp package was found but did not export a known CMake target")
 endif()
+
+add_executable(blockheads
+    src/main.cpp
+    src/game.cpp
+    src/renderer.cpp
+    src/world.cpp
+    src/worker.cpp
+)
+target_include_directories(blockheads PRIVATE src)
+target_link_libraries(blockheads PRIVATE blockheads_graphics_dependencies glfw)
