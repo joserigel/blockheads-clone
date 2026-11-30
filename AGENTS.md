@@ -2,11 +2,11 @@
 
 ## Project Direction
 
-Blockheads is intended to become an OpenGL game inspired by voxel sandbox games. Players should be able to explore and interact with a block-based world, with workers that can help gather resources, build, or carry out other useful tasks. Treat this as the project's design direction while implementation details are still being decided; avoid assuming specific game rules or technologies that are not documented yet.
+Blockheads is a C++20 / OpenGL 3.3 Core game aiming for a faithful 1:1 2.5D side-scrolling recreation of *The Blockheads* (Majic Jungle / Dave Frampton), adapted for desktop mouse/keyboard controls and offline-first progression. Treat `docs/GAME_DESIGN.md` as the target mechanics reference and `docs/ROADMAP.md` as the phased implementation sequence.
 
 ## Project Structure
 
-Production C++ code lives in `src/`, with separate modules for startup, rendering, world data, and workers. Add tests under `tests/` or beside the modules they cover, and game assets in `assets/` as those systems are introduced. Keep rendering, world simulation, worker behavior, input, and UI code in focused modules. GLFW currently provides the window, OpenGL context, and event polling.
+Project design and milestone docs live in `docs/` (`docs/GAME_DESIGN.md`, `docs/ROADMAP.md`). Production C++ code lives in `src/`, with separate modules for startup, rendering, shaders, world data, and workers. Add tests under `tests/` or beside the modules they cover, and game assets in `assets/` as those systems are introduced. Keep rendering, world simulation, worker behavior, input, and UI code in focused modules. GLFW provides the window, OpenGL context, and event polling.
 
 ## Build, Run, and Development Commands
 

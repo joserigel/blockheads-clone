@@ -1,8 +1,14 @@
 # Blockheads Clone
-This Project is me just vibe-coding an old game called Blockheads that I used to play when I was in middle school. No copyright infringement intended, this won't be a naive copy
-with all the original features. 
+This Project is me just vibe-coding an old game called Blockheads that I used to play when I was in middle school. No copyright infringement intended; the goal is a faithful 1:1 desktop recreation of *The Blockheads* in C++20 and OpenGL.
 
 Credits to [Dave Frampton](https://bsky.app/profile/majicdave.bsky.social) as the original creator of Blockheads.
+
+## Design & Roadmap
+
+The project targets full gameplay parity with *The Blockheads* (2.5D cylindrical wrap-around world, multi-Blockhead action queuing, survival & temperature simulation, multi-tier crafting & electricity, dynamic fluids/lighting, and flora/fauna ecosystems), adapted for mouse/keyboard and offline-first play:
+
+- **[Game Design Specification](docs/GAME_DESIGN.md):** Detailed 1:1 mechanics reference (world sizes & strata, 2.5D depth layers, lighting, Blockhead AI, crafting tree, flora/fauna, UI, and desktop controls).
+- **[Implementation Roadmap](docs/ROADMAP.md):** Modular C++20 architecture and phased milestones from the current OpenGL scaffold to full parity.
 
 ## Development
 
