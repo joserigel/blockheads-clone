@@ -412,6 +412,150 @@ float Inventory::TotalWarmth() const noexcept {
     return warmth;
 }
 
+ItemStack Inventory::GetSlotStack(const SlotRef& ref) const noexcept {
+    switch (ref.kind) {
+        case SlotRef::Kind::kPrimary:
+            if (ref.primary < 0 || ref.primary >= kPrimarySlotCount) {
+                return ItemStack{};
+            }
+            return slots_[static_cast<std::size_t>(ref.primary)].item;
+        case SlotRef::Kind::kBasketSub:
+            if (ref.primary < 0 || ref.primary >= kPrimarySlotCount ||
+                ref.sub < 0 || ref.sub >= kBasketSubSlotCount) {
+                return ItemStack{};
+            }
+            if (slots_[static_cast<std::size_t>(ref.primary)].item.id !=
+                ItemId::kBasket) {
+                return ItemStack{};
+            }
+            return slots_[static_cast<std::size_t>(ref.primary)]
+                .basket_slots[static_cast<std::size_t>(ref.sub)];
+        case SlotRef::Kind::kWearable:
+            return Wearable(ref.wearable);
+    }
+    return ItemStack{};
+}
+
+bool Inventory::SetSlotStack(const SlotRef& ref, ItemStack stack) {
+    if (stack.count <= 0 || stack.id == ItemId::kNone) {
+        stack = ItemStack{};
+    } else {
+        stack.count = std::min(stack.count, GetItemInfo(stack.id).max_stack);
+    }
+    switch (ref.kind) {
+        case SlotRef::Kind::kPrimary:
+            return SetSlotItem(ref.primary, stack.id, stack.count);
+        case SlotRef::Kind::kBasketSub:
+            return SetBasketSubItem(ref.primary, ref.sub, stack.id, stack.count);
+        case SlotRef::Kind::kWearable:
+            return EquipWearable(ref.wearable, stack.id);
+    }
+    return false;
+}
+
+bool Inventory::ConsumeFromSlot(const SlotRef& ref, int count) {
+    if (count <= 0) {
+        return false;
+    }
+    ItemStack stack = GetSlotStack(ref);
+    if (stack.Empty() || stack.count < count) {
+        return false;
+    }
+    stack.count -= count;
+    return SetSlotStack(ref, stack);
+}
+
+bool Inventory::SwapOrMergeSlots(const SlotRef& src, const SlotRef& dst) {
+    if (src == dst) {
+        return false;
+    }
+    if (src.kind == SlotRef::Kind::kBasketSub &&
+        GetSlotStack(SlotRef{SlotRef::Kind::kPrimary, src.primary}).id !=
+            ItemId::kBasket) {
+        return false;
+    }
+    if (dst.kind == SlotRef::Kind::kBasketSub &&
+        GetSlotStack(SlotRef{SlotRef::Kind::kPrimary, dst.primary}).id !=
+            ItemId::kBasket) {
+        return false;
+    }
+
+    ItemStack sa = GetSlotStack(src);
+    ItemStack sb = GetSlotStack(dst);
+    if (sa.Empty() && sb.Empty()) {
+        return false;
+    }
+
+    // Swapping two primary slots preserves each Basket's nested sub-slots.
+    if (src.kind == SlotRef::Kind::kPrimary &&
+        dst.kind == SlotRef::Kind::kPrimary) {
+        if (src.primary < 0 || src.primary >= kPrimarySlotCount ||
+            dst.primary < 0 || dst.primary >= kPrimarySlotCount) {
+            return false;
+        }
+        if (!sa.Empty() && sa.id == sb.id && GetItemInfo(sa.id).max_stack > 1) {
+            const int max_stack = GetItemInfo(sa.id).max_stack;
+            const int room = max_stack - sb.count;
+            if (room > 0) {
+                const int move = std::min(room, sa.count);
+                sb.count += move;
+                sa.count -= move;
+                SetSlotItem(src.primary, sa.id, sa.count);
+                SetSlotItem(dst.primary, sb.id, sb.count);
+                return true;
+            }
+        }
+        std::swap(slots_[static_cast<std::size_t>(src.primary)],
+                  slots_[static_cast<std::size_t>(dst.primary)]);
+        return true;
+    }
+
+    // Disallow nesting baskets inside basket sub-slots.
+    if ((src.kind == SlotRef::Kind::kBasketSub && sb.id == ItemId::kBasket) ||
+        (dst.kind == SlotRef::Kind::kBasketSub && sa.id == ItemId::kBasket)) {
+        return false;
+    }
+
+    // Validate wearable slot compatibility on both endpoints.
+    auto valid_for_ref = [](const SlotRef& target, const ItemStack& item) noexcept {
+        if (target.kind != SlotRef::Kind::kWearable) {
+            return true;
+        }
+        if (item.Empty()) {
+            return true;
+        }
+        const ItemInfo& info = GetItemInfo(item.id);
+        return info.is_wearable && info.wearable_slot == target.wearable;
+    };
+    if (!valid_for_ref(dst, sa) || !valid_for_ref(src, sb)) {
+        return false;
+    }
+
+    // Merge identical stackables across primary <-> basket sub-slots.
+    if (src.kind != SlotRef::Kind::kWearable &&
+        dst.kind != SlotRef::Kind::kWearable && !sa.Empty() && sa.id == sb.id) {
+        const int max_stack = GetItemInfo(sa.id).max_stack;
+        const int room = max_stack - sb.count;
+        if (room > 0) {
+            const int move = std::min(room, sa.count);
+            sb.count += move;
+            sa.count -= move;
+            SetSlotStack(src, sa);
+            SetSlotStack(dst, sb);
+            return true;
+        }
+    }
+
+    if (!SetSlotStack(dst, sa)) {
+        return false;
+    }
+    if (!SetSlotStack(src, sb)) {
+        SetSlotStack(dst, sb);
+        return false;
+    }
+    return true;
+}
+
 void Inventory::ClearAll() noexcept {
     slots_ = {};
     wearables_ = {};

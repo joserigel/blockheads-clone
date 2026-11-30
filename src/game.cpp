@@ -49,14 +49,52 @@ int Game::Run() {
         const float dt = std::clamp(static_cast<float>(now - last_time), 0.0F, 0.1F);
         last_time = now;
 
-        input_.Update(camera_, dt);
+        float cur_px = -1.0F;
+        float cur_py = -1.0F;
+        int cur_win_w = 0;
+        int cur_win_h = 0;
+        const bool has_cursor =
+            input_.CursorWindowPos(cur_px, cur_py, cur_win_w, cur_win_h);
+        const bool cursor_over_hud =
+            has_cursor &&
+            hud_.IsPointOverHud(cur_px, cur_py, cur_win_w, cur_win_h, worker_);
+
+        input_.Update(camera_, dt, cursor_over_hud);
         if (input_.DidManualPan()) {
             follow_worker_ = false;
+        }
+
+        if (input_.ConsumeEscapeRequest()) {
+            if (!hud_.CloseTopPanel()) {
+                if (camera_.IsMapView()) {
+                    camera_.SetVisibleHeight(kDefaultVisibleHeight);
+                } else {
+                    input_.RequestCloseWindow();
+                }
+            }
         }
 
         int hotbar_slot = 0;
         if (input_.ConsumeHotbarSlot(hotbar_slot)) {
             worker_.Items().SelectPrimary(hotbar_slot);
+        }
+        if (input_.ConsumeBasketSubCycle()) {
+            const int active_p = worker_.Items().ActivePrimary();
+            if (worker_.Items().Slot(active_p).item.id == ItemId::kBasket) {
+                int next_sub = worker_.Items().ActiveSubSlot() + 1;
+                if (next_sub >= kBasketSubSlotCount) {
+                    worker_.Items().SelectPrimary(active_p);
+                } else {
+                    worker_.Items().SelectBasketSubSlot(active_p, next_sub);
+                }
+            } else {
+                for (int i = 0; i < kPrimarySlotCount; ++i) {
+                    if (worker_.Items().Slot(i).item.id == ItemId::kBasket) {
+                        worker_.Items().SelectBasketSubSlot(i, 0);
+                        break;
+                    }
+                }
+            }
         }
         if (input_.ConsumeClearQueue()) {
             worker_.ClearQueue();
@@ -69,6 +107,12 @@ int Game::Run() {
         }
         if (input_.ConsumeProfileToggle()) {
             hud_.ToggleProfile();
+        }
+        if (input_.ConsumeInventoryToggle()) {
+            hud_.ToggleInventory();
+        }
+        if (input_.ConsumeHelpToggle()) {
+            hud_.ToggleHelp();
         }
         if (input_.ConsumeEatRequest()) {
             worker_.EatFirstAvailableFood();
@@ -111,15 +155,38 @@ int Game::Run() {
         int win_h = 0;
         const bool has_click = input_.ConsumeLeftClick(
             click_px, click_py, click_ndc_x, click_ndc_y, win_w, win_h);
+        bool toggle_follow_from_hud = false;
         const bool hud_consumed =
             has_click &&
-            hud_.HandleClick(click_px, click_py, win_w, win_h, world_, worker_);
+            hud_.HandleClick(click_px, click_py, win_w, win_h, world_, worker_,
+                             &toggle_follow_from_hud);
+        if (toggle_follow_from_hud) {
+            follow_worker_ = !follow_worker_;
+        }
+
+        float rclick_px = 0.0F;
+        float rclick_py = 0.0F;
+        float rclick_ndc_x = 0.0F;
+        float rclick_ndc_y = 0.0F;
+        int rwin_w = 0;
+        int rwin_h = 0;
+        const bool has_rclick = input_.ConsumeRightClick(
+            rclick_px, rclick_py, rclick_ndc_x, rclick_ndc_y, rwin_w, rwin_h);
+        const bool hud_rconsumed =
+            has_rclick &&
+            hud_.HandleRightClick(rclick_px, rclick_py, rwin_w, rwin_h, worker_);
 
         RenderOverlayState overlay;
+        HudContextState hud_ctx;
+        hud_ctx.mouse_x = cur_px;
+        hud_ctx.mouse_y = cur_py;
+        hud_ctx.follow_worker = follow_worker_;
+        hud_ctx.map_view = camera_.IsMapView();
+
         if (!camera_.IsMapView()) {
             float ndc_x = 0.0F;
             float ndc_y = 0.0F;
-            if (input_.CursorNdc(ndc_x, ndc_y)) {
+            if (!cursor_over_hud && input_.CursorNdc(ndc_x, ndc_y)) {
                 overlay.hovered_tile =
                     camera_.PickTile(world_, ndc_x, ndc_y, aspect);
                 if (overlay.hovered_tile.valid) {
@@ -133,6 +200,56 @@ int Game::Run() {
                         overlay.hovered_tile.hit_foreground,
                         backwall_exposed);
                     overlay.show_hover = true;
+
+                    hud_ctx.has_world_hover = true;
+                    if (!IsSolidOpaque(target.foreground) &&
+                        target.midground != MidgroundType::kNone) {
+                        char tbuf[64];
+                        if (IsInteractiveStation(target.midground)) {
+                            std::snprintf(tbuf, sizeof(tbuf), "%s LV.%d",
+                                          MidgroundName(target.midground),
+                                          world_.GetStationLevel(overlay.hovered_tile.wrapped_x,
+                                                                 overlay.hovered_tile.y));
+                            hud_ctx.world_hover_hint =
+                                "LMB/RMB: OPEN CRAFTING  |  MINE WITH TOOL";
+                        } else if (IsBed(target.midground)) {
+                            std::snprintf(tbuf, sizeof(tbuf), "%s",
+                                          MidgroundName(target.midground));
+                            hud_ctx.world_hover_hint = "LMB/RMB: SLEEP IN BED (20X SPEED)";
+                        } else {
+                            std::snprintf(tbuf, sizeof(tbuf), "%s",
+                                          MidgroundName(target.midground));
+                            hud_ctx.world_hover_hint = "LMB: MINE/MOVE  |  RMB: CANCEL";
+                        }
+                        hud_ctx.world_hover_title = tbuf;
+                    } else if (IsFluid(target.foreground)) {
+                        const int wl = static_cast<int>(world_.GetWaterLevel(
+                            overlay.hovered_tile.wrapped_x, overlay.hovered_tile.y));
+                        char wbuf[48];
+                        std::snprintf(wbuf, sizeof(wbuf), "WATER (%d/8)", wl);
+                        hud_ctx.world_hover_title = wbuf;
+                        hud_ctx.world_hover_hint = "LMB EMPTY SPACE/SHORE TO MOVE";
+                    } else if (IsSolidOpaque(target.foreground)) {
+                        hud_ctx.world_hover_title = BlockName(target.foreground);
+                        hud_ctx.world_hover_hint =
+                            "LMB: QUEUE MINE  |  HOLD SPADE/PICK FOR SPEED";
+                    } else if (target.backwall != BlockType::kAir) {
+                        char bbuf[64];
+                        std::snprintf(bbuf, sizeof(bbuf), "%s WALL",
+                                      BlockName(target.backwall));
+                        hud_ctx.world_hover_title = bbuf;
+                        hud_ctx.world_hover_hint =
+                            backwall_exposed
+                                ? "LMB: PLACE BLOCK OR MINE BACKWALL"
+                                : "LMB: PLACE BLOCK OR MOVE  |  NEEDS 2 OPEN SIDES";
+                    } else {
+                        const ItemInfo& held = GetItemInfo(worker_.Items().ActiveItemId());
+                        hud_ctx.world_hover_title = "OPEN SKY";
+                        hud_ctx.world_hover_hint =
+                            (held.place_block != BlockType::kAir)
+                                ? "LMB: PLACE BLOCK (NEEDS ADJACENT WALL)"
+                                : "LMB: MOVE HERE  |  RMB: QUICK USE";
+                    }
                 }
             }
 
@@ -143,12 +260,26 @@ int Game::Run() {
                     const Tile clicked_tile =
                         world_.GetTile(click_pick.wrapped_x, click_pick.y);
                     const ItemId active_item = worker_.Items().ActiveItemId();
+                    const ItemInfo& active_info = GetItemInfo(active_item);
+                    const bool holding_placeable =
+                        (active_info.place_block != BlockType::kAir ||
+                         active_info.place_midground != MidgroundType::kNone);
+                    const bool is_mining_tool =
+                        (active_item == ItemId::kFlintPickaxe ||
+                         active_item == ItemId::kStonePickaxe ||
+                         active_item == ItemId::kBronzePickaxe ||
+                         active_item == ItemId::kFlintSpade ||
+                         active_item == ItemId::kStoneSpade ||
+                         active_item == ItemId::kTinSpade ||
+                         active_item == ItemId::kFlintMachete ||
+                         active_item == ItemId::kFlintAxe);
+
                     if (worker_.ContainsWorldPoint(
                             world_, click_pick.world_x, click_pick.world_y)) {
                         worker_.ClearQueue();
                     } else if (!IsSolidOpaque(clicked_tile.foreground) &&
                                IsInteractiveStation(clicked_tile.midground) &&
-                               active_item == ItemId::kNone) {
+                               !holding_placeable && !is_mining_tool) {
                         hud_.OpenStation(click_pick.wrapped_x,
                                          click_pick.y,
                                          clicked_tile.midground);
@@ -157,6 +288,38 @@ int Game::Run() {
                                                   click_pick.wrapped_x,
                                                   click_pick.y,
                                                   click_pick.hit_foreground);
+                    }
+                }
+            } else if (has_rclick && !hud_rconsumed) {
+                const PickResult rpick =
+                    camera_.PickTile(world_, rclick_ndc_x, rclick_ndc_y, aspect);
+                if (rpick.valid) {
+                    const Tile clicked_tile =
+                        world_.GetTile(rpick.wrapped_x, rpick.y);
+                    if (worker_.ContainsWorldPoint(
+                            world_, rpick.world_x, rpick.world_y)) {
+                        hud_.ToggleProfile();
+                    } else if (!IsSolidOpaque(clicked_tile.foreground) &&
+                               IsInteractiveStation(clicked_tile.midground)) {
+                        hud_.OpenStation(rpick.wrapped_x, rpick.y,
+                                         clicked_tile.midground);
+                    } else if (!IsSolidOpaque(clicked_tile.foreground) &&
+                               IsBed(clicked_tile.midground)) {
+                        const RestMode mode =
+                            (clicked_tile.midground == MidgroundType::kSoftBed)
+                                ? RestMode::kSleepingSoftBed
+                                : RestMode::kSleepingWoodenBed;
+                        worker_.QueueSleepAt(world_, rpick.wrapped_x, rpick.y, mode);
+                    } else {
+                        const ItemInfo& held = GetItemInfo(worker_.Items().ActiveItemId());
+                        if (held.is_food) {
+                            worker_.EatFirstAvailableFood();
+                        } else {
+                            worker_.QueueOrToggleTile(world_,
+                                                      rpick.wrapped_x,
+                                                      rpick.y,
+                                                      rpick.hit_foreground);
+                        }
                     }
                 }
             }
@@ -198,21 +361,21 @@ int Game::Run() {
 
         fluid_accumulator_ += dt * time_scale;
         int fluid_substeps = 0;
-        while (fluid_accumulator_ >= 0.25F && fluid_substeps < 2) {
-            fluid_accumulator_ -= 0.25F;
-            const int fx_center = worker_wx;
-            const int fy_center = worker_wy;
+        while (fluid_accumulator_ >= 0.125F && fluid_substeps < 2) {
+            fluid_accumulator_ -= 0.125F;
+            const int fx_center = cam_wx;
+            const int fy_center = cam_wy;
             StepFluidsRegion(world_,
-                             fx_center - 28,
-                             fx_center + 28,
-                             std::max(1, fy_center - 24),
-                             std::min(world_.Height() - 2, fy_center + 24),
+                             fx_center - 36,
+                             fx_center + 36,
+                             std::max(1, fy_center - 28),
+                             std::min(world_.Height() - 2, fy_center + 28),
                              surface_temp_c,
                              true,
                              fluid_step_parity_++);
             ++fluid_substeps;
         }
-        if (fluid_accumulator_ > 0.5F) {
+        if (fluid_accumulator_ > 0.35F) {
             fluid_accumulator_ = 0.0F;
         }
 
@@ -235,6 +398,8 @@ int Game::Run() {
         }
 
         UpdateWindowTitle();
+        hud_ctx.ambient_temp_c = cam_temp_c;
+        hud_ctx.weather = weather;
         renderer_.DrawFrame(world_,
                             camera_,
                             worker_,
@@ -243,8 +408,7 @@ int Game::Run() {
                             hud_,
                             clock_,
                             time_scale,
-                            cam_temp_c,
-                            weather);
+                            hud_ctx);
     }
 
     return 0;

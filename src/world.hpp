@@ -70,6 +70,76 @@ constexpr bool IsFluid(BlockType type) noexcept {
     return type == BlockType::kWater;
 }
 
+constexpr const char* BlockName(BlockType type) noexcept {
+    switch (type) {
+        case BlockType::kAir:
+            return "Air";
+        case BlockType::kGrass:
+            return "Grass";
+        case BlockType::kDirt:
+            return "Dirt";
+        case BlockType::kStone:
+            return "Stone";
+        case BlockType::kLimestone:
+            return "Limestone";
+        case BlockType::kMarble:
+            return "Marble";
+        case BlockType::kSand:
+            return "Sand";
+        case BlockType::kSnow:
+            return "Snow";
+        case BlockType::kIce:
+            return "Ice";
+        case BlockType::kWater:
+            return "Water";
+        case BlockType::kBasalt:
+            return "Basalt";
+        case BlockType::kMagma:
+            return "Magma";
+        case BlockType::kGlass:
+            return "Glass";
+        case BlockType::kReinforcedPlatform:
+            return "Reinforced Platform";
+        case BlockType::kSandstone:
+            return "Sandstone";
+        case BlockType::kRedMarble:
+            return "Red Marble";
+        case BlockType::kGranite:
+            return "Granite";
+        case BlockType::kBlackSand:
+            return "Black Sand";
+        case BlockType::kLapisLazuli:
+            return "Lapis Lazuli";
+        case BlockType::kCoalOre:
+            return "Coal Ore";
+        case BlockType::kCopperOre:
+            return "Copper Ore";
+        case BlockType::kTinOre:
+            return "Tin Ore";
+        case BlockType::kIronOre:
+            return "Iron Ore";
+        case BlockType::kGoldOre:
+            return "Gold Ore";
+        case BlockType::kPlatinumOre:
+            return "Platinum Ore";
+        case BlockType::kTitaniumOre:
+            return "Titanium Ore";
+        case BlockType::kAmethystBlock:
+            return "Amethyst";
+        case BlockType::kSapphireBlock:
+            return "Sapphire";
+        case BlockType::kEmeraldBlock:
+            return "Emerald";
+        case BlockType::kRubyBlock:
+            return "Ruby";
+        case BlockType::kDiamondBlock:
+            return "Diamond";
+        case BlockType::kTimeCrystalBlock:
+            return "Time Crystal";
+    }
+    return "Block";
+}
+
 enum class MidgroundType : std::uint8_t {
     kNone = 0,
     kTorch,

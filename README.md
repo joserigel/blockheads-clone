@@ -23,16 +23,17 @@ survival HUD, baskets, and station crafting.
 
 ### Controls (Phase 5)
 
-- **Queue Move / Mine / Place:** `Left-Click` a tile (click again to cancel)
-- **Open Crafting Station / Sleep in Bed:** `Left-Click` a station with bare hands or click a Bed
+- **Queue Move / Mine / Place:** `Left-Click` a tile (`Left-Click` again or `Right-Click` to cancel)
+- **Open Station / Sleep / Quick-Use:** `Left-Click` a station (or `Right-Click` any station/bed even while holding a tool); `Right-Click` held food to eat
 - **Interrupt / Clear Queue:** `Left-Click` the Blockhead, `X`, or `Backspace`
-- **Select Hotbar Slot / Basket Sub-Slot:** `1`–`7` or `Left-Click` HUD slots
+- **Inventory & Equipment (`I` / `Tab` / `[I] BAG`):** `Left-Click` slots to pick up, swap, or stack items; `Right-Click` slots to quick-equip wearables or eat food
+- **Select Hotbar / Basket Slots:** `1`–`7`, `Q` to cycle Basket sub-slots, or click slots directly
 - **Survival Actions:** `P` (or click Portrait) Profile panel, `E` Eat food, `Z` Sleep/Wake, `M` Meditate (20× fast-forward)
+- **Quick Guide & Help:** `H`, `F1`, or click top-right `?`
 - **Day / Night & Time:** `N` to toggle Day/Night; hold `T` to fast-forward time
-- **Pan:** `W`/`A`/`S`/`D`, Arrow keys, or click-and-drag with the mouse
-- **Toggle Camera Follow / Recenter:** `F` to toggle follow; `C` or `Home` to snap to Blockhead
-- **Zoom (Gameplay ↔ Map View):** Mouse scroll wheel, `+`/`-`
-- **Exit:** `Esc`
+- **Pan & Zoom:** `W`/`A`/`S`/`D`, Arrow keys, or click-and-drag with mouse (`Left`/`Right`/`Middle`); scroll wheel or `+`/`-` to zoom to Map View
+- **Toggle Camera Follow / Recenter:** `F` (or `[F] CAM`) to toggle follow; `C` or `Home` to snap to Blockhead
+- **Back / Exit:** `Esc` closes the top panel/Map View first, or exits when none are open
 
 Install the system dependencies first. On Ubuntu or Debian:
 

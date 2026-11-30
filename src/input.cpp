@@ -33,15 +33,15 @@ void Input::Attach(GLFWwindow* window) noexcept {
     }
 }
 
-void Input::Update(Camera& camera, float dt) noexcept {
+void Input::Update(Camera& camera, float dt, bool block_scroll_zoom) noexcept {
     did_manual_pan_ = false;
     time_fast_forward_held_ = false;
     if (window_ == nullptr) {
         return;
     }
 
-    if (glfwGetKey(window_, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
-        glfwSetWindowShouldClose(window_, GLFW_TRUE);
+    if (PollEdgeTrigger(window_, GLFW_KEY_ESCAPE, escape_key_was_down_)) {
+        escape_requested_ = true;
     }
 
     const bool recenter_down =
@@ -66,6 +66,21 @@ void Input::Update(Camera& camera, float dt) noexcept {
     }
     if (PollEdgeTrigger(window_, GLFW_KEY_P, profile_key_was_down_)) {
         profile_toggle_requested_ = true;
+    }
+    const bool inv_down = IsAnyKeyPressed(window_, GLFW_KEY_I, GLFW_KEY_TAB);
+    if (inv_down && !inventory_key_was_down_) {
+        inventory_toggle_requested_ = true;
+    }
+    inventory_key_was_down_ = inv_down;
+
+    const bool help_down = IsAnyKeyPressed(window_, GLFW_KEY_H, GLFW_KEY_F1);
+    if (help_down && !help_key_was_down_) {
+        help_toggle_requested_ = true;
+    }
+    help_key_was_down_ = help_down;
+
+    if (PollEdgeTrigger(window_, GLFW_KEY_Q, basket_cycle_key_was_down_)) {
+        basket_cycle_requested_ = true;
     }
     if (PollEdgeTrigger(window_, GLFW_KEY_E, eat_key_was_down_)) {
         eat_requested_ = true;
@@ -129,9 +144,32 @@ void Input::Update(Camera& camera, float dt) noexcept {
             ? (camera.VisibleHeight() / static_cast<float>(window_height))
             : 0.0F;
 
-    const bool alt_drag_held =
-        glfwGetMouseButton(window_, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS ||
+    const bool rmb_down =
+        glfwGetMouseButton(window_, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
+    const bool mmb_down =
         glfwGetMouseButton(window_, GLFW_MOUSE_BUTTON_MIDDLE) == GLFW_PRESS;
+    if (rmb_down) {
+        if (!right_was_down_) {
+            right_press_x_ = cursor_x;
+            right_press_y_ = cursor_y;
+            right_dragging_ = false;
+        } else if (!right_dragging_ &&
+                   std::hypot(cursor_x - right_press_x_,
+                              cursor_y - right_press_y_) > kLeftDragThresholdPx) {
+            right_dragging_ = true;
+        }
+        right_was_down_ = true;
+    } else {
+        if (right_was_down_ && !right_dragging_) {
+            pending_right_click_ = true;
+            right_click_x_ = cursor_x;
+            right_click_y_ = cursor_y;
+        }
+        right_was_down_ = false;
+        right_dragging_ = false;
+    }
+
+    const bool alt_drag_held = (rmb_down && right_dragging_) || mmb_down;
     if (alt_drag_held) {
         if (alt_dragging_ && units_per_pixel > 0.0F) {
             const float dx = static_cast<float>(cursor_x - last_cursor_x_);
@@ -183,9 +221,11 @@ void Input::Update(Camera& camera, float dt) noexcept {
     last_cursor_y_ = cursor_y;
 
     if (pending_scroll_y_ != 0.0) {
-        const float zoom_factor =
-            std::pow(0.86F, static_cast<float>(pending_scroll_y_));
-        camera.ZoomByFactor(zoom_factor);
+        if (!block_scroll_zoom) {
+            const float zoom_factor =
+                std::pow(0.86F, static_cast<float>(pending_scroll_y_));
+            camera.ZoomByFactor(zoom_factor);
+        }
         pending_scroll_y_ = 0.0;
     }
 
@@ -207,6 +247,25 @@ bool Input::CursorNdc(float& out_ndc_x, float& out_ndc_y) const noexcept {
     return WindowPixelToNdc(cursor_x, cursor_y, out_ndc_x, out_ndc_y);
 }
 
+bool Input::CursorWindowPos(float& out_px,
+                            float& out_py,
+                            int& out_win_w,
+                            int& out_win_h) const noexcept {
+    if (window_ == nullptr) {
+        return false;
+    }
+    glfwGetWindowSize(window_, &out_win_w, &out_win_h);
+    if (out_win_w <= 0 || out_win_h <= 0) {
+        return false;
+    }
+    double cx = 0.0;
+    double cy = 0.0;
+    glfwGetCursorPos(window_, &cx, &cy);
+    out_px = static_cast<float>(cx);
+    out_py = static_cast<float>(cy);
+    return true;
+}
+
 bool Input::ConsumeLeftClick(float& out_px,
                              float& out_py,
                              float& out_ndc_x,
@@ -221,6 +280,34 @@ bool Input::ConsumeLeftClick(float& out_px,
     out_px = static_cast<float>(click_x_);
     out_py = static_cast<float>(click_y_);
     return WindowPixelToNdc(click_x_, click_y_, out_ndc_x, out_ndc_y);
+}
+
+bool Input::ConsumeRightClick(float& out_px,
+                              float& out_py,
+                              float& out_ndc_x,
+                              float& out_ndc_y,
+                              int& out_win_w,
+                              int& out_win_h) noexcept {
+    if (!pending_right_click_ || window_ == nullptr) {
+        return false;
+    }
+    pending_right_click_ = false;
+    glfwGetWindowSize(window_, &out_win_w, &out_win_h);
+    out_px = static_cast<float>(right_click_x_);
+    out_py = static_cast<float>(right_click_y_);
+    return WindowPixelToNdc(right_click_x_, right_click_y_, out_ndc_x, out_ndc_y);
+}
+
+bool Input::ConsumeEscapeRequest() noexcept {
+    const bool r = escape_requested_;
+    escape_requested_ = false;
+    return r;
+}
+
+void Input::RequestCloseWindow() noexcept {
+    if (window_ != nullptr) {
+        glfwSetWindowShouldClose(window_, GLFW_TRUE);
+    }
 }
 
 bool Input::ConsumeRecenterRequest() noexcept {
@@ -250,6 +337,24 @@ bool Input::ConsumeDayNightToggle() noexcept {
 bool Input::ConsumeProfileToggle() noexcept {
     const bool r = profile_toggle_requested_;
     profile_toggle_requested_ = false;
+    return r;
+}
+
+bool Input::ConsumeInventoryToggle() noexcept {
+    const bool r = inventory_toggle_requested_;
+    inventory_toggle_requested_ = false;
+    return r;
+}
+
+bool Input::ConsumeHelpToggle() noexcept {
+    const bool r = help_toggle_requested_;
+    help_toggle_requested_ = false;
+    return r;
+}
+
+bool Input::ConsumeBasketSubCycle() noexcept {
+    const bool r = basket_cycle_requested_;
+    basket_cycle_requested_ = false;
     return r;
 }
 

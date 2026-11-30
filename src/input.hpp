@@ -11,20 +11,35 @@ namespace blockheads {
 class Input {
 public:
     void Attach(GLFWwindow* window) noexcept;
-    void Update(Camera& camera, float dt) noexcept;
+    void Update(Camera& camera, float dt, bool block_scroll_zoom = false) noexcept;
 
     bool CursorNdc(float& out_ndc_x, float& out_ndc_y) const noexcept;
+    bool CursorWindowPos(float& out_px,
+                         float& out_py,
+                         int& out_win_w,
+                         int& out_win_h) const noexcept;
     bool ConsumeLeftClick(float& out_px,
                           float& out_py,
                           float& out_ndc_x,
                           float& out_ndc_y,
                           int& out_win_w,
                           int& out_win_h) noexcept;
+    bool ConsumeRightClick(float& out_px,
+                           float& out_py,
+                           float& out_ndc_x,
+                           float& out_ndc_y,
+                           int& out_win_w,
+                           int& out_win_h) noexcept;
+    bool ConsumeEscapeRequest() noexcept;
+    void RequestCloseWindow() noexcept;
     bool ConsumeRecenterRequest() noexcept;
     bool ConsumeFollowToggle() noexcept;
     bool ConsumeClearQueue() noexcept;
     bool ConsumeDayNightToggle() noexcept;
     bool ConsumeProfileToggle() noexcept;
+    bool ConsumeInventoryToggle() noexcept;
+    bool ConsumeHelpToggle() noexcept;
+    bool ConsumeBasketSubCycle() noexcept;
     bool ConsumeEatRequest() noexcept;
     bool ConsumeMeditateRequest() noexcept;
     bool ConsumeSleepToggle() noexcept;
@@ -49,6 +64,10 @@ private:
     bool left_dragging_ = false;
     double left_press_x_ = 0.0;
     double left_press_y_ = 0.0;
+    bool right_was_down_ = false;
+    bool right_dragging_ = false;
+    double right_press_x_ = 0.0;
+    double right_press_y_ = 0.0;
     bool alt_dragging_ = false;
     double last_cursor_x_ = 0.0;
     double last_cursor_y_ = 0.0;
@@ -56,7 +75,12 @@ private:
     bool pending_left_click_ = false;
     double click_x_ = 0.0;
     double click_y_ = 0.0;
+    bool pending_right_click_ = false;
+    double right_click_x_ = 0.0;
+    double right_click_y_ = 0.0;
 
+    bool escape_key_was_down_ = false;
+    bool escape_requested_ = false;
     bool recenter_key_was_down_ = false;
     bool recenter_requested_ = false;
     bool follow_key_was_down_ = false;
@@ -67,6 +91,12 @@ private:
     bool day_night_toggle_requested_ = false;
     bool profile_key_was_down_ = false;
     bool profile_toggle_requested_ = false;
+    bool inventory_key_was_down_ = false;
+    bool inventory_toggle_requested_ = false;
+    bool help_key_was_down_ = false;
+    bool help_toggle_requested_ = false;
+    bool basket_cycle_key_was_down_ = false;
+    bool basket_cycle_requested_ = false;
     bool eat_key_was_down_ = false;
     bool eat_requested_ = false;
     bool meditate_key_was_down_ = false;

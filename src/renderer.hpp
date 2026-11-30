@@ -41,8 +41,7 @@ public:
                    const Hud& hud,
                    const WorldClock& clock,
                    float time_scale,
-                   float ambient_temp_c = 20.0F,
-                   WeatherType weather = WeatherType::kClear) noexcept;
+                   const HudContextState& hud_ctx = {}) noexcept;
     void SetWindowTitle(const char* title) noexcept;
     GLFWwindow* Window() const noexcept;
 
@@ -92,8 +91,7 @@ private:
                           const Hud& hud,
                           const WorldClock& clock,
                           float time_scale,
-                          float ambient_temp_c,
-                          WeatherType weather) noexcept;
+                          const HudContextState& hud_ctx) noexcept;
     void EnsureMapTexture(const World& world) noexcept;
     void CleanupGraphicsResources() noexcept;
 

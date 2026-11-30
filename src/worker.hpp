@@ -78,6 +78,7 @@ public:
     void WakeUp() noexcept;
     bool EatItem(ItemId food_id) noexcept;
     bool EatFirstAvailableFood() noexcept;
+    bool QuickUseSlot(const SlotRef& ref) noexcept;
     bool IsRestingOrMeditating() const noexcept;
 
     void ClearQueue() noexcept;

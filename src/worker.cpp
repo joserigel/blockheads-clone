@@ -510,6 +510,55 @@ bool Worker::EatFirstAvailableFood() noexcept {
     return false;
 }
 
+bool Worker::QuickUseSlot(const SlotRef& ref) noexcept {
+    if (ref.kind == SlotRef::Kind::kWearable) {
+        const ItemStack worn = inventory_.Wearable(ref.wearable);
+        if (worn.Empty()) {
+            return false;
+        }
+        if (!inventory_.AddItem(worn.id, 1)) {
+            return false;
+        }
+        inventory_.EquipWearable(ref.wearable, ItemId::kNone);
+        return true;
+    }
+
+    const ItemStack stack = inventory_.GetSlotStack(ref);
+    if (stack.Empty()) {
+        return false;
+    }
+    const ItemInfo& info = GetItemInfo(stack.id);
+    if (info.is_food) {
+        if (!EatFoodItem(survival_, stack.id)) {
+            return false;
+        }
+        return inventory_.ConsumeFromSlot(ref, 1);
+    }
+    if (info.is_wearable) {
+        const ItemStack prev_worn = inventory_.Wearable(info.wearable_slot);
+        if (!inventory_.ConsumeFromSlot(ref, 1)) {
+            return false;
+        }
+        if (!inventory_.EquipWearable(info.wearable_slot, stack.id)) {
+            inventory_.SetSlotStack(ref, stack);
+            return false;
+        }
+        if (!prev_worn.Empty()) {
+            if (inventory_.GetSlotStack(ref).Empty()) {
+                inventory_.SetSlotStack(ref, prev_worn);
+            } else {
+                inventory_.AddItem(prev_worn.id, prev_worn.count);
+            }
+        }
+        return true;
+    }
+    if (stack.id == ItemId::kBasket && ref.kind == SlotRef::Kind::kPrimary) {
+        inventory_.SelectPrimary(ref.primary);
+        return true;
+    }
+    return false;
+}
+
 bool Worker::IsRestingOrMeditating() const noexcept {
     return survival_.life_state == LifeState::kAlive &&
            survival_.rest_mode != RestMode::kAwake;

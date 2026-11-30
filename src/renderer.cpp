@@ -555,8 +555,7 @@ void Renderer::DrawFrame(const World& world,
                          const Hud& hud,
                          const WorldClock& clock,
                          float time_scale,
-                         float ambient_temp_c,
-                         WeatherType weather) noexcept {
+                         const HudContextState& hud_ctx) noexcept {
     int framebuffer_width = 0;
     int framebuffer_height = 0;
     glfwGetFramebufferSize(window_, &framebuffer_width, &framebuffer_height);
@@ -577,11 +576,11 @@ void Renderer::DrawFrame(const World& world,
         const VisibleChunkRange visible = camera.ComputeVisibleChunks(aspect);
         EnsureVisibleChunksUploaded(world, visible);
         RenderOpaqueWorldChunks(world, camera, sky, visible, aspect);
-        RenderEntitiesAndOverlays(world, camera, worker, sky, overlay, aspect, weather);
+        RenderEntitiesAndOverlays(world, camera, worker, sky, overlay, aspect, hud_ctx.weather);
         RenderTranslucentWorldChunks(world, camera, sky, visible, aspect);
     }
 
-    RenderHudOverlay(world, worker, hud, clock, time_scale, ambient_temp_c, weather);
+    RenderHudOverlay(world, worker, hud, clock, time_scale, hud_ctx);
     glfwSwapBuffers(window_);
 }
 
@@ -1032,8 +1031,7 @@ void Renderer::RenderHudOverlay(const World& world,
                                 const Hud& hud,
                                 const WorldClock& clock,
                                 float time_scale,
-                                float ambient_temp_c,
-                                WeatherType weather) noexcept {
+                                const HudContextState& hud_ctx) noexcept {
     int win_w = 0;
     int win_h = 0;
     glfwGetWindowSize(window_, &win_w, &win_h);
@@ -1042,7 +1040,7 @@ void Renderer::RenderHudOverlay(const World& world,
     }
 
     const std::vector<BlockVertex> verts = hud.BuildVertices(
-        win_w, win_h, world, worker, clock, time_scale, ambient_temp_c, weather);
+        win_w, win_h, world, worker, clock, time_scale, hud_ctx);
     if (verts.empty()) {
         return;
     }

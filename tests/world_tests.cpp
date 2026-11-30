@@ -168,9 +168,9 @@ void TestChunkMeshHiddenFaceCulling() {
     const auto with_water = blockheads::BuildChunkMesh(world, 0, 0);
     Expect(with_water.opaque_vertices.size() == 36,
            "Water tile should not emit opaque vertices");
-    Expect(with_water.translucent_vertices.size() == 12 &&
+    Expect(with_water.translucent_vertices.size() == 36 &&
                with_water.translucent_vertices.front().a < 0.9F,
-           "Water tile with air above should emit translucent front and top quads");
+           "Isolated water tile with air around it should emit 36 translucent vertices");
 
     // Adjacent blocks across the cylindrical seam (x=0 and x=63) should cull
     // their shared side face so each emits 24 vertices (4 exposed faces).

@@ -27,6 +27,38 @@ void DislodgeFragileLightIfWet(World& world,
     }
 }
 
+float ComputeLocalFluidTempC(const World& world,
+                             int wx,
+                             int wy,
+                             float ambient_temp_c) noexcept {
+    float temp = ambient_temp_c;
+    for (int dy = -4; dy <= 4; ++dy) {
+        const int ty = wy + dy;
+        if (!world.IsValidY(ty)) {
+            continue;
+        }
+        for (int dx = -4; dx <= 4; ++dx) {
+            if (dx * dx + dy * dy > 16) {
+                continue;
+            }
+            const Tile n = world.GetTile(wx + dx, ty);
+            if (n.foreground == BlockType::kMagma ||
+                n.midground == MidgroundType::kCampfire ||
+                n.midground == MidgroundType::kFurnace ||
+                n.midground == MidgroundType::kKiln) {
+                temp = std::max(temp, 24.0F);
+            } else if (n.midground == MidgroundType::kTorch ||
+                       n.midground == MidgroundType::kOilLantern ||
+                       n.midground == MidgroundType::kSteelLantern) {
+                temp = std::max(temp, 14.0F);
+            } else if (n.midground == MidgroundType::kIceTorch) {
+                temp = std::min(temp, -10.0F);
+            }
+        }
+    }
+    return temp;
+}
+
 }  // namespace
 
 FluidStepStats StepFluidsRegion(World& world,
@@ -133,10 +165,21 @@ FluidStepStats StepFluidsRegion(World& world,
                 const bool nb_has_drop =
                     CanAcceptWater(world, nx, y - 1) && world.GetWaterLevel(nx, y - 1) < 8U;
                 const bool should_spill_thin = (cur == 1U && nb == 0U && nb_has_drop);
-                if (cur >= static_cast<std::uint8_t>(nb + 2U) || should_spill_thin) {
+                bool downhill_slope = false;
+                if (cur >= 2U && cur == static_cast<std::uint8_t>(nb + 1U) &&
+                    CanAcceptWater(world, nx + dx, y)) {
+                    const std::uint8_t next_nb = world.GetWaterLevel(nx + dx, y);
+                    const bool next_drop = CanAcceptWater(world, nx + dx, y - 1) &&
+                                           world.GetWaterLevel(nx + dx, y - 1) < 8U;
+                    downhill_slope = (next_nb < nb) || next_drop;
+                }
+                if (cur >= static_cast<std::uint8_t>(nb + 2U) || should_spill_thin ||
+                    downhill_slope) {
                     const std::uint8_t diff = static_cast<std::uint8_t>(cur - nb);
                     const std::uint8_t give =
-                        should_spill_thin ? 1U : static_cast<std::uint8_t>(diff / 2U);
+                        (should_spill_thin || downhill_slope)
+                            ? 1U
+                            : static_cast<std::uint8_t>(diff / 2U);
                     if (give > 0U) {
                         world.SetWaterLevel(nx, y, static_cast<std::uint8_t>(nb + give));
                         world.SetWaterLevel(x, y, static_cast<std::uint8_t>(cur - give));
@@ -148,8 +191,9 @@ FluidStepStats StepFluidsRegion(World& world,
         }
     }
 
-    // Pass 4: Freezing (Water -> Ice) and melting (Ice -> Water) near freezing point.
-    if (allow_phase_change && (ambient_temp_c <= -2.0F || ambient_temp_c >= 4.0F)) {
+    // Pass 4: Freezing (Water -> Ice) and melting (Ice -> Water) near freezing point
+    // or near warm/cold light & heat fixtures.
+    if (allow_phase_change) {
         constexpr int kMaxPhaseChangesPerStep = 8;
         for (int y = clamped_max_y;
              y >= clamped_min_y && stats.phase_changed < kMaxPhaseChangesPerStep;
@@ -158,17 +202,24 @@ FluidStepStats StepFluidsRegion(World& world,
                  x <= max_x && stats.phase_changed < kMaxPhaseChangesPerStep;
                  ++x) {
                 const Tile tile = world.GetTile(x, y);
+                if (tile.foreground != BlockType::kWater &&
+                    tile.foreground != BlockType::kIce) {
+                    continue;
+                }
                 const bool exposed_above =
                     world.IsValidY(y + 1) &&
                     world.GetTile(x, y + 1).foreground == BlockType::kAir;
-                if (!exposed_above) {
+                const float local_temp =
+                    ComputeLocalFluidTempC(world, x, y, ambient_temp_c);
+                const bool heat_melt = (local_temp >= 8.0F && ambient_temp_c < 4.0F);
+                if (!exposed_above && !heat_melt) {
                     continue;
                 }
-                if (ambient_temp_c <= -2.0F && tile.foreground == BlockType::kWater &&
+                if (local_temp <= -2.0F && tile.foreground == BlockType::kWater &&
                     world.GetWaterLevel(x, y) == 8U) {
                     world.SetForeground(x, y, BlockType::kIce);
                     ++stats.phase_changed;
-                } else if (ambient_temp_c >= 4.0F && tile.foreground == BlockType::kIce) {
+                } else if (local_temp >= 4.0F && tile.foreground == BlockType::kIce) {
                     world.SetForeground(x, y, BlockType::kWater);
                     ++stats.phase_changed;
                 }

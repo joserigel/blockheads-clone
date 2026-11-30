@@ -681,62 +681,142 @@ ChunkMeshData BuildChunkMesh(const World& world, int chunk_x, int chunk_y) {
                 }
                 if (IsFluid(tile.foreground)) {
                     const UvRect water_uv = GetAtlasUv(AtlasTile::kWater);
-                    auto water_height = [&](int tx, int ty) noexcept -> float {
-                        const Tile nb = world.GetTile(tx, ty);
-                        if (nb.foreground == BlockType::kWater) {
-                            if (world.GetTile(tx, ty + 1).foreground == BlockType::kWater) {
-                                return 1.0F;
-                            }
-                            return static_cast<float>(std::max<std::uint8_t>(
-                                       1U, world.GetWaterLevel(tx, ty))) /
-                                   8.0F;
+                    const UvRect white_uv = GetAtlasUv(AtlasTile::kWhite);
+
+                    auto tile_water_frac = [&](int tx, int ty) noexcept -> float {
+                        if (world.GetTile(tx, ty + 1).foreground == BlockType::kWater) {
+                            return 1.0F;
                         }
-                        return -1.0F;
+                        return static_cast<float>(std::max<std::uint8_t>(
+                                   1U, world.GetWaterLevel(tx, ty))) /
+                               8.0F;
                     };
 
-                    const float base_h = water_height(wx, wy);
-                    float h_left = base_h;
-                    float h_right = base_h;
-                    if (base_h < 1.0F) {
-                        const float l_nb = water_height(wx - 1, wy);
-                        const float r_nb = water_height(wx + 1, wy);
-                        if (l_nb >= 0.0F) {
-                            h_left = 0.5F * (base_h + l_nb);
-                        } else if (!IsSolidOpaque(world.GetTile(wx - 1, wy).foreground)) {
-                            h_left = std::max(0.10F, base_h - 0.08F);
+                    auto corner_height = [&](int dx) noexcept -> float {
+                        const bool self_above =
+                            world.GetTile(wx, wy + 1).foreground == BlockType::kWater;
+                        const Tile nb = world.GetTile(wx + dx, wy);
+                        if (nb.foreground == BlockType::kWater) {
+                            const bool nb_above =
+                                world.GetTile(wx + dx, wy + 1).foreground == BlockType::kWater;
+                            if (self_above || nb_above) {
+                                return 1.0F;
+                            }
+                            return 0.5F * (tile_water_frac(wx, wy) +
+                                           tile_water_frac(wx + dx, wy));
                         }
-                        if (r_nb >= 0.0F) {
-                            h_right = 0.5F * (base_h + r_nb);
-                        } else if (!IsSolidOpaque(world.GetTile(wx + 1, wy).foreground)) {
-                            h_right = std::max(0.10F, base_h - 0.08F);
+                        if (self_above) {
+                            return 1.0F;
                         }
-                    }
+                        const float self_h = tile_water_frac(wx, wy);
+                        if (IsSolidOpaque(nb.foreground)) {
+                            return self_h;
+                        }
+                        // Open air neighbor: waterfall drop or tapered beach wedge.
+                        const BlockType nb_below = world.GetTile(wx + dx, wy - 1).foreground;
+                        if (nb_below == BlockType::kAir || nb_below == BlockType::kWater) {
+                            return (self_h >= 0.99F) ? 0.14F : 0.02F;
+                        }
+                        return std::max(0.0F, self_h * 0.45F - 0.12F);
+                    };
 
+                    const float h_left = corner_height(-1);
+                    const float h_right = corner_height(1);
                     const float top_l = y0 + h_left;
                     const float top_r = y0 + h_right;
+
+                    int water_depth = 0;
+                    while (water_depth < 6 &&
+                           world.GetTile(wx, wy + 1 + water_depth).foreground ==
+                               BlockType::kWater) {
+                        ++water_depth;
+                    }
+                    const float depth_tint = 1.0F - static_cast<float>(water_depth) * 0.032F;
+                    const float front_shade = 0.95F * depth_tint;
+
+                    const float v_top_l =
+                        water_uv.v0 + (water_uv.v1 - water_uv.v0) * h_left;
+                    const float v_top_r =
+                        water_uv.v0 + (water_uv.v1 - water_uv.v0) * h_right;
+                    constexpr float kWaterFrontZ = -0.02F;
+                    constexpr float kWaterBackZ = -1.0F;
+
                     AppendQuad(
                         mesh.translucent_vertices,
-                        BlockVertex{x0, y0, -0.06F, 0.95F, 0.95F, 0.95F, 0.46F,
-                                    water_uv.u0, water_uv.v0, self_light.sky, self_light.block},
-                        BlockVertex{x1, y0, -0.06F, 0.95F, 0.95F, 0.95F, 0.46F,
-                                    water_uv.u1, water_uv.v0, self_light.sky, self_light.block},
-                        BlockVertex{x1, top_r, -0.06F, 0.95F, 0.95F, 0.95F, 0.46F,
-                                    water_uv.u1, water_uv.v1, self_light.sky, self_light.block},
-                        BlockVertex{x0, top_l, -0.06F, 0.95F, 0.95F, 0.95F, 0.46F,
-                                    water_uv.u0, water_uv.v1, self_light.sky, self_light.block});
+                        BlockVertex{x0, y0, kWaterFrontZ, front_shade, front_shade,
+                                    front_shade, 0.50F, water_uv.u0, water_uv.v0,
+                                    self_light.sky, self_light.block},
+                        BlockVertex{x1, y0, kWaterFrontZ, front_shade, front_shade,
+                                    front_shade, 0.50F, water_uv.u1, water_uv.v0,
+                                    self_light.sky, self_light.block},
+                        BlockVertex{x1, top_r, kWaterFrontZ, front_shade, front_shade,
+                                    front_shade, 0.50F, water_uv.u1, v_top_r,
+                                    self_light.sky, self_light.block},
+                        BlockVertex{x0, top_l, kWaterFrontZ, front_shade, front_shade,
+                                    front_shade, 0.50F, water_uv.u0, v_top_l,
+                                    self_light.sky, self_light.block});
 
                     const Tile above = world.GetTile(wx, wy + 1);
-                    if (above.foreground == BlockType::kAir) {
+                    if (above.foreground != BlockType::kWater &&
+                        !IsSolidOpaque(above.foreground)) {
+                        const LightPair surf_light =
+                            MaxLightPair(self_light, SampleTileLight(world, wx, wy + 1));
                         AppendQuad(
                             mesh.translucent_vertices,
-                            BlockVertex{x0, top_l, -0.06F, 1.0F, 1.0F, 1.0F, 0.68F,
-                                        water_uv.u0, water_uv.v0, self_light.sky, self_light.block},
-                            BlockVertex{x1, top_r, -0.06F, 1.0F, 1.0F, 1.0F, 0.68F,
-                                        water_uv.u1, water_uv.v0, self_light.sky, self_light.block},
-                            BlockVertex{x1, top_r, -1.0F, 0.78F, 0.78F, 0.78F, 0.68F,
-                                        water_uv.u1, water_uv.v1, self_light.sky, self_light.block},
-                            BlockVertex{x0, top_l, -1.0F, 0.78F, 0.78F, 0.78F, 0.68F,
-                                        water_uv.u0, water_uv.v1, self_light.sky, self_light.block});
+                            BlockVertex{x0, top_l, kWaterFrontZ, 1.0F, 1.0F, 1.0F,
+                                        0.62F, water_uv.u0, water_uv.v0,
+                                        surf_light.sky, surf_light.block},
+                            BlockVertex{x1, top_r, kWaterFrontZ, 1.0F, 1.0F, 1.0F,
+                                        0.62F, water_uv.u1, water_uv.v0,
+                                        surf_light.sky, surf_light.block},
+                            BlockVertex{x1, top_r, kWaterBackZ, 0.80F, 0.80F, 0.80F,
+                                        0.62F, water_uv.u1, water_uv.v1,
+                                        surf_light.sky, surf_light.block},
+                            BlockVertex{x0, top_l, kWaterBackZ, 0.80F, 0.80F, 0.80F,
+                                        0.62F, water_uv.u0, water_uv.v1,
+                                        surf_light.sky, surf_light.block});
+
+                        // Crisp waterline highlight crest matching the 2.5D surface edge.
+                        const float crest_bot_l = std::max(y0, top_l - 0.055F);
+                        const float crest_bot_r = std::max(y0, top_r - 0.055F);
+                        AppendQuad(
+                            mesh.translucent_vertices,
+                            BlockVertex{x0, crest_bot_l, -0.015F, 0.74F, 0.90F,
+                                        1.00F, 0.72F, white_uv.u0, white_uv.v0,
+                                        surf_light.sky, surf_light.block},
+                            BlockVertex{x1, crest_bot_r, -0.015F, 0.74F, 0.90F,
+                                        1.00F, 0.72F, white_uv.u1, white_uv.v0,
+                                        surf_light.sky, surf_light.block},
+                            BlockVertex{x1, top_r, -0.015F, 0.74F, 0.90F,
+                                        1.00F, 0.72F, white_uv.u1, white_uv.v1,
+                                        surf_light.sky, surf_light.block},
+                            BlockVertex{x0, top_l, -0.015F, 0.74F, 0.90F,
+                                        1.00F, 0.72F, white_uv.u0, white_uv.v1,
+                                        surf_light.sky, surf_light.block});
+                    }
+
+                    if (world.GetTile(wx - 1, wy).foreground == BlockType::kAir &&
+                        h_left > 0.01F) {
+                        const float side_s = 0.76F * depth_tint;
+                        EmitLeftQuad(mesh.translucent_vertices, x0, y0, top_l,
+                                     kWaterBackZ, kWaterFrontZ, side_s,
+                                     side_s * kDepthBackShade, 0.48F, water_uv,
+                                     self_light);
+                    }
+                    if (world.GetTile(wx + 1, wy).foreground == BlockType::kAir &&
+                        h_right > 0.01F) {
+                        const float side_s = 0.68F * depth_tint;
+                        EmitRightQuad(mesh.translucent_vertices, x1, y0, top_r,
+                                      kWaterBackZ, kWaterFrontZ, side_s,
+                                      side_s * kDepthBackShade, 0.48F, water_uv,
+                                      self_light);
+                    }
+                    if (world.GetTile(wx, wy - 1).foreground == BlockType::kAir) {
+                        const float bot_s = 0.56F * depth_tint;
+                        EmitBottomQuad(mesh.translucent_vertices, x0, x1, y0,
+                                       kWaterBackZ, kWaterFrontZ, bot_s,
+                                       bot_s * kDepthBackShade, 0.48F, water_uv,
+                                       self_light);
                     }
                 }
             }

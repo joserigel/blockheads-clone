@@ -134,6 +134,21 @@ struct PrimarySlot {
     std::array<ItemStack, kBasketSubSlotCount> basket_slots{};
 };
 
+struct SlotRef {
+    enum class Kind : std::uint8_t {
+        kPrimary = 0,
+        kBasketSub,
+        kWearable,
+    };
+
+    Kind kind = Kind::kPrimary;
+    int primary = 0;
+    int sub = -1;
+    WearableSlot wearable = WearableSlot::kHead;
+
+    bool operator==(const SlotRef& other) const noexcept = default;
+};
+
 class Inventory {
 public:
     Inventory() = default;
@@ -158,6 +173,11 @@ public:
     ItemStack Wearable(WearableSlot slot) const noexcept;
     bool EquipWearable(WearableSlot slot, ItemId id);
     float TotalWarmth() const noexcept;
+
+    ItemStack GetSlotStack(const SlotRef& ref) const noexcept;
+    bool SetSlotStack(const SlotRef& ref, ItemStack stack);
+    bool ConsumeFromSlot(const SlotRef& ref, int count = 1);
+    bool SwapOrMergeSlots(const SlotRef& src, const SlotRef& dst);
 
     void ClearAll() noexcept;
     void GiveStarterLoadout();

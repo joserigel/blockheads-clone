@@ -1,3 +1,4 @@
+#include "chunk_mesh.hpp"
 #include "climate.hpp"
 #include "fluids.hpp"
 #include "inventory.hpp"
@@ -7,6 +8,7 @@
 #include "world_clock.hpp"
 #include "world_generator.hpp"
 
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <vector>
@@ -343,6 +345,149 @@ void TestFluidsConservationLanternsBasaltAndIce() {
            "Warm air exposure must melt Ice back into Water");
 }
 
+void TestWaterPondLevelingFixturesAndSlopedMesh() {
+    blockheads::WorldConfig cfg;
+    cfg.width = 64;
+    cfg.height = 64;
+    cfg.generate_terrain = false;
+    blockheads::World world;
+    world.Initialize(cfg);
+
+    // 5-wide sealed flat basin [10..14] x 10.
+    for (int x = 9; x <= 15; ++x) {
+        world.SetForeground(x, 9, blockheads::BlockType::kStone);
+    }
+    for (int y = 9; y <= 14; ++y) {
+        world.SetForeground(9, y, blockheads::BlockType::kStone);
+        world.SetForeground(15, y, blockheads::BlockType::kStone);
+    }
+    // Dump 12 units on the left edge (10, 10..11) and verify leveling.
+    world.SetWaterLevel(10, 10, 8U);
+    world.SetWaterLevel(10, 11, 4U);
+    for (int step = 0; step < 30; ++step) {
+        blockheads::StepFluidsRegion(world, 9, 15, 9, 14, 15.0F, false, step);
+        Expect(SumWaterVolume(world, 10, 14, 10, 13) == 12,
+               "Pond leveling must conserve all 12 water units");
+    }
+    int min_lvl = 8;
+    int max_lvl = 0;
+    for (int x = 10; x <= 14; ++x) {
+        const int lvl = static_cast<int>(world.GetWaterLevel(x, 10));
+        min_lvl = std::min(min_lvl, lvl);
+        max_lvl = std::max(max_lvl, lvl);
+    }
+    Expect(max_lvl - min_lvl <= 1,
+           "Downhill fluid lookahead must level flat pond within +/-1 unit");
+
+    // Local Torch melts adjacent Ice even at -8C; IceTorch freezes Water at +10C.
+    world.SetForeground(22, 10, blockheads::BlockType::kStone);
+    world.SetForeground(21, 11, blockheads::BlockType::kStone);
+    world.SetForeground(23, 11, blockheads::BlockType::kStone);
+    world.SetForeground(22, 11, blockheads::BlockType::kIce);
+    world.SetBackwall(22, 13, blockheads::BlockType::kStone);
+    world.SetMidground(22, 13, blockheads::MidgroundType::kTorch);
+    blockheads::StepFluidsRegion(world, 20, 24, 10, 15, -8.0F, true, 0);
+    Expect(world.GetTile(22, 11).foreground == blockheads::BlockType::kWater,
+           "Nearby Torch must melt adjacent Ice even in freezing ambient air");
+
+    world.SetForeground(28, 10, blockheads::BlockType::kStone);
+    world.SetForeground(27, 11, blockheads::BlockType::kStone);
+    world.SetForeground(29, 11, blockheads::BlockType::kStone);
+    world.SetWaterLevel(28, 11, 8U);
+    world.SetBackwall(28, 13, blockheads::BlockType::kStone);
+    world.SetMidground(28, 13, blockheads::MidgroundType::kIceTorch);
+    blockheads::StepFluidsRegion(world, 26, 30, 10, 15, 10.0F, true, 0);
+    Expect(world.GetTile(28, 11).foreground == blockheads::BlockType::kIce,
+           "Nearby Ice Torch must freeze exposed full Water in warm air");
+
+    // Continuous sloped water mesh: adjacent level=8 (x=40) & level=4 (x=41) share x=41 Y height.
+    world.SetForeground(40, 9, blockheads::BlockType::kStone);
+    world.SetForeground(41, 9, blockheads::BlockType::kStone);
+    world.SetWaterLevel(40, 10, 8U);
+    world.SetWaterLevel(41, 10, 4U);
+    const blockheads::ChunkMeshData mesh =
+        blockheads::BuildChunkMesh(world, 40 / blockheads::kChunkSize, 0);
+    float seam_y_left_tile = -1.0F;
+    float seam_y_right_tile = -2.0F;
+    for (const blockheads::BlockVertex& v : mesh.translucent_vertices) {
+        if (std::abs(v.x - 41.0F) < 0.01F && v.y > 10.1F &&
+            std::abs(v.z - (-0.02F)) < 0.001F) {
+            if (seam_y_left_tile < 0.0F) {
+                seam_y_left_tile = v.y;
+            } else {
+                Expect(std::abs(v.y - seam_y_left_tile) < 0.001F,
+                       "Adjacent full & partial water tiles must share seamless edge Y");
+                seam_y_right_tile = v.y;
+            }
+        }
+    }
+    Expect(seam_y_left_tile > 10.70F && seam_y_left_tile < 10.80F &&
+               seam_y_right_tile > 10.70F,
+           "Shared corner between level=8 and level=4 must interpolate to 10.75");
+}
+
+void TestInventorySlotSwapAndQuickUse() {
+    blockheads::WorldConfig cfg;
+    cfg.seed = 1337;
+    blockheads::World world;
+    world.Initialize(cfg);
+
+    blockheads::Worker worker;
+    const blockheads::SpawnLocation spawn = world.FindDrySpawn();
+    worker.SpawnAt(world, spawn.x, spawn.y);
+
+    // Swap slot 0 (Flint Spade) with slot 4 (Dirt x10).
+    const blockheads::SlotRef s0{blockheads::SlotRef::Kind::kPrimary, 0};
+    const blockheads::SlotRef s4{blockheads::SlotRef::Kind::kPrimary, 4};
+    Expect(worker.Items().SwapOrMergeSlots(s0, s4),
+           "Swapping primary slots 0 and 4 should succeed");
+    Expect(worker.Items().Slot(0).item.id == blockheads::ItemId::kDirt &&
+               worker.Items().Slot(4).item.id == blockheads::ItemId::kFlintSpade,
+           "Swapped primary slots must exchange their contents");
+
+    // Stack merge: add another 5 Dirt into slot 5 and merge into slot 0.
+    worker.Items().SetSlotItem(5, blockheads::ItemId::kDirt, 5);
+    const blockheads::SlotRef s5{blockheads::SlotRef::Kind::kPrimary, 5};
+    Expect(worker.Items().SwapOrMergeSlots(s5, s0) &&
+               worker.Items().Slot(0).item.count == 15 &&
+               worker.Items().Slot(5).item.Empty(),
+           "SwapOrMergeSlots should merge matching stacks cleanly");
+
+    // Reject Basket-into-Basket nesting, allow normal item transfer into Basket sub-slot.
+    const blockheads::SlotRef b1_sub0{blockheads::SlotRef::Kind::kBasketSub, 1, 0};
+    const blockheads::SlotRef s1{blockheads::SlotRef::Kind::kPrimary, 1};
+    worker.Items().SetSlotItem(6, blockheads::ItemId::kBasket, 1);
+    const blockheads::SlotRef s6{blockheads::SlotRef::Kind::kPrimary, 6};
+    Expect(!worker.Items().SwapOrMergeSlots(s6, b1_sub0),
+           "Putting a Basket inside a Basket sub-slot must be rejected");
+    Expect(worker.Items().SwapOrMergeSlots(s4, s1),
+           "Swapping a Basket primary slot with another primary slot must succeed");
+    Expect(worker.Items().Slot(4).item.id == blockheads::ItemId::kBasket &&
+               worker.Items().Slot(4).basket_slots[0].id == blockheads::ItemId::kApple,
+           "Swapping a Basket must preserve its sub-slot contents");
+
+    // QuickUseSlot eats Food inside basket sub-slot and unequips Wearables safely.
+    worker.Survival().hunger = 50.0F;
+    const blockheads::SlotRef b4_sub0{blockheads::SlotRef::Kind::kBasketSub, 4, 0};
+    Expect(worker.QuickUseSlot(b4_sub0), "QuickUseSlot should eat Apple from basket");
+    Expect(worker.Survival().hunger > 65.0F &&
+               worker.Items().Slot(4).basket_slots[0].count == 4,
+           "QuickUseSlot must restore hunger and decrement clicked stack");
+
+    const blockheads::SlotRef head_slot{
+        blockheads::SlotRef::Kind::kWearable, 0, -1, blockheads::WearableSlot::kHead};
+    worker.Items().SetSlotItem(6, blockheads::ItemId::kLinenCap, 1);
+    Expect(worker.QuickUseSlot(s6), "QuickUseSlot should equip wearable into head slot");
+    Expect(worker.Items().Wearable(blockheads::WearableSlot::kHead).id ==
+               blockheads::ItemId::kLinenCap,
+           "Linen Cap should now be equipped");
+    Expect(worker.QuickUseSlot(head_slot),
+           "QuickUseSlot on worn gear should unequip it back into inventory");
+    Expect(worker.Items().Wearable(blockheads::WearableSlot::kHead).Empty() &&
+               worker.Items().CountItem(blockheads::ItemId::kLinenCap) == 1,
+           "Unequipped wearable must return to inventory");
+}
+
 }  // namespace
 
 int main() {
@@ -351,6 +496,8 @@ int main() {
     TestSkyIslandsOresGemsAndMagmaHeat();
     TestSeasonsAndWeather();
     TestFluidsConservationLanternsBasaltAndIce();
+    TestWaterPondLevelingFixturesAndSlopedMesh();
+    TestInventorySlotSwapAndQuickUse();
     std::cout << "All Phase 5 tests passed!\n";
     return 0;
 }

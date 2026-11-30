@@ -156,10 +156,11 @@ PixelRgba PaintTilePixel(AtlasTile tile, int px, int py) noexcept {
 
         case AtlasTile::kWater: {
             const std::uint32_t h = HashPixel(px, py, 173U);
-            const bool wave = (py == 13 || ((py == 6) && ((px / 4) % 2 == 0)));
-            const int noise = static_cast<int>(h % 13U) - 6;
-            return wave ? PixelRgba{145, 206, 252, 255}
-                        : Vary(PixelRgba{56, 136, 222, 255}, noise);
+            const bool dash = ((px % 7) < 3);
+            const bool wave = dash && (py == 4 || py == 11);
+            const int noise = static_cast<int>(h % 9U) - 4;
+            return wave ? PixelRgba{112, 174, 232, 255}
+                        : Vary(PixelRgba{58, 128, 206, 255}, noise);
         }
 
         case AtlasTile::kBasalt: {
