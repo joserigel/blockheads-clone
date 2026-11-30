@@ -51,6 +51,12 @@ struct SurvivalContext {
     bool is_night = false;
     bool near_heat = false;
     float clothing_warmth = 0.0F;
+    float ambient_temp_c = 20.0F;
+    bool is_wet = false;
+    bool has_fullness_artifact = false;
+    bool has_speed_artifact = false;
+    bool has_move_artifact = false;
+    bool has_happiness_artifact = false;
 };
 
 struct SurvivalStepResult {
@@ -60,7 +66,8 @@ struct SurvivalStepResult {
 };
 
 float SleepMultiplier(RestMode mode) noexcept;
-float WorkSpeedMultiplier(const SurvivalStats& stats) noexcept;
+float WorkSpeedMultiplier(const SurvivalStats& stats,
+                          bool has_speed_artifact = false) noexcept;
 const char* StatusText(const SurvivalStats& stats) noexcept;
 
 SurvivalStepResult UpdateSurvival(SurvivalStats& stats,

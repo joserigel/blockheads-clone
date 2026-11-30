@@ -56,12 +56,12 @@ assets/                 # Textures/atlases, shaders, fonts, 3D models (Assimp), 
 * **Early Tech Tree:** Spawn **Portal** (starter Workbench warp), **Workbench Lv 1–2**, **Campfire**, **Tool Bench**, **Woodwork Bench**, **Craft Bench**, **Kiln**, **Furnace**, Wooden/Soft Beds, and universal **20× sleep/meditation fast-forward**.
 * **UI:** Top-left Blockhead portrait, Profile panel (stats + Meditate), bottom hotbar, and bench crafting popup with quantity slider and progress ring.
 
-### Phase 5 — Full World Generation, Biomes, Climate & Fluids *(Next)*
-* **World Gen Parity:** All 5 world sizes (`1/16×` to `16×`), 4 cardinal landmarks at 90° intervals with artifact wearables, undulating **Magma Core** (~25-block heat radius), caves, limestone/marble/sandstone/granite/basalt strata, all ores, 5 gem tiers, Golden Chests, and **Sky Islands**.
-* **Climate & Weather:** 4-day seasonal cycle, latitude/altitude/depth temperatures, Clear/Overcast/Rain/Snow weather, and freezing/overheating effects.
-* **Fluid Physics:** Volume-conserving finite water flow with partial tiles, ladder/lantern dislodging, Water + Magma → **Basalt**, and water ↔ **Ice** freezing/melting.
+### Phase 5 — Full World Generation, Biomes, Climate & Fluids *(Done)*
+* **World Gen Parity:** All 5 world sizes (`1/16×` to `16×`), generation config sliders, 4 cardinal landmarks at 90° intervals with artifact wearables (`North Pole Hat`, `Sunrise Hat`, `South Pole Boots`, `Sunset Skirt`), undulating **Magma Core** (~25-block heat radius), caves, limestone/marble/sandstone/red marble/granite/black sand/lapis/basalt strata, all ores, 5 gem tiers, Time Crystal veins, Golden Chests, and **Sky Islands**.
+* **Climate & Weather:** 4-season cycle (`Spring`/`Summer`/`Autumn`/`Winter`), latitude/altitude/depth/fixture temperatures, Clear/Overcast/Rain/Snow weather with precipitation particles, and freezing/overheating effects.
+* **Fluid Physics:** Volume-conserving finite water flow (`0..8` levels) with sloped partial-water rendering, fragile light dislodging (vs. waterproof Steel Lanterns), Water + Magma → **Basalt** (and partial boiling), and water ↔ **Ice** freezing/melting.
 
-### Phase 6 — Multi-Blockhead, Industrial Tier, Transport & Paint
+### Phase 6 — Multi-Blockhead, Industrial Tier, Transport & Paint *(Next)*
 * **Multi-Worker (Up to 5):** Portal recruitment (50/100/150/200 TC + fruit), appearance customization, switching/following, and Tin Foil Hat autonomous AI.
 * **Full Crafting & Electricity:** Portal upgrades (Amethyst → Diamond), Workbench Lv 3–4, Tailor/Dye/Builder/Metalwork/Armor/Train Yard/Refinery/Electric Sluice/Egg Extractor, **Steam Generator**, **Solar Panel**, **Flywheel**, and **Copper Wire** power network.
 * **Traversal & Storage:** Ladders, stairs, doors/trapdoors, **Electric Elevators**, Boats, **Rail Handcars**, **Steam Locomotives**, **Jetpacks**, Safes, Display Cabinets, Feeder Chests, Portal Chests, and Ownership Signs.

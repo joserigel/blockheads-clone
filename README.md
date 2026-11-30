@@ -13,14 +13,15 @@ The project targets full gameplay parity with *The Blockheads* (2.5D cylindrical
 ## Development
 
 The C++ entry point is `src/main.cpp`. The current source tree separates pure
-simulation (`world`, `world_generator`, `lighting`, `world_clock`, `inventory`,
-`crafting`, `survival`, `chunk_mesh`, `texture_atlas`, `camera`, `pathfinder`,
-`worker`) from OpenGL rendering, HUD, and GLFW input (`renderer`, `shader`,
-`hud`, `input`, `game`). Launching the binary opens an 800×600 OpenGL 3.3 Core
-window with a 2.5D cylindrical world, dynamic sky/lighting, survival HUD,
-baskets, and station crafting.
+simulation (`world`, `world_generator`, `lighting`, `world_clock`, `climate`,
+`fluids`, `inventory`, `crafting`, `survival`, `chunk_mesh`, `texture_atlas`,
+`camera`, `pathfinder`, `worker`) from OpenGL rendering, HUD, and GLFW input
+(`renderer`, `shader`, `hud`, `input`, `game`). Launching the binary opens an
+800×600 OpenGL 3.3 Core window with a 2.5D cylindrical world, biomes & Sky
+Islands, seasonal weather/temperature, finite fluids, dynamic sky/lighting,
+survival HUD, baskets, and station crafting.
 
-### Controls (Phase 4)
+### Controls (Phase 5)
 
 - **Queue Move / Mine / Place:** `Left-Click` a tile (click again to cancel)
 - **Open Crafting Station / Sleep in Bed:** `Left-Click` a station with bare hands or click a Bed

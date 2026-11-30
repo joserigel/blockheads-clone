@@ -2,6 +2,7 @@
 #define BLOCKHEADS_SRC_HUD_HPP_
 
 #include "chunk_mesh.hpp"
+#include "climate.hpp"
 #include "crafting.hpp"
 #include "worker.hpp"
 #include "world.hpp"
@@ -33,7 +34,9 @@ public:
                                            const World& world,
                                            const Worker& worker,
                                            const WorldClock& clock,
-                                           float time_scale) const;
+                                           float time_scale,
+                                           float ambient_temp_c = 20.0F,
+                                           WeatherType weather = WeatherType::kClear) const;
 
 private:
     bool profile_open_ = false;

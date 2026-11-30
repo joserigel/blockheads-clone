@@ -211,6 +211,94 @@ PixelRgba PaintTilePixel(AtlasTile tile, int px, int py) noexcept {
             const int noise = static_cast<int>(HashPixel(px, py, 241U) % 15U) - 7;
             return Vary(PixelRgba{132, 86, 46, 255}, noise);
         }
+
+        case AtlasTile::kSandstone: {
+            const int layer = ((py / 4) % 2 == 0) ? 10 : -8;
+            const int noise = static_cast<int>(HashPixel(px, py, 257U) % 15U) - 7;
+            return Vary(PixelRgba{202, 162, 108, 255}, layer + noise);
+        }
+
+        case AtlasTile::kRedMarble: {
+            const int vein = (((px * 2 + py) % 9) == 0) ? 32 : 0;
+            const int noise = static_cast<int>(HashPixel(px, py, 271U) % 13U) - 6;
+            return Vary(PixelRgba{168, 72, 68, 255}, vein + noise);
+        }
+
+        case AtlasTile::kGranite: {
+            const std::uint32_t h = HashPixel(px, py, 283U);
+            const int speckle = ((h % 7U) == 0U) ? 24 : (((h % 5U) == 0U) ? -22 : 0);
+            const int noise = static_cast<int>(h % 13U) - 6;
+            return Vary(PixelRgba{106, 108, 118, 255}, speckle + noise);
+        }
+
+        case AtlasTile::kBlackSand: {
+            const int noise = static_cast<int>(HashPixel(px, py, 307U) % 17U) - 8;
+            return Vary(PixelRgba{44, 45, 52, 255}, noise);
+        }
+
+        case AtlasTile::kLapisLazuli: {
+            const std::uint32_t h = HashPixel(px, py, 313U);
+            if ((h % 19U) == 0U) {
+                return PixelRgba{224, 198, 92, 255};
+            }
+            const int noise = static_cast<int>(h % 19U) - 9;
+            return Vary(PixelRgba{34, 74, 178, 255}, noise);
+        }
+
+        case AtlasTile::kCoalOre:
+        case AtlasTile::kCopperOre:
+        case AtlasTile::kTinOre:
+        case AtlasTile::kIronOre:
+        case AtlasTile::kGoldOre:
+        case AtlasTile::kPlatinumOre:
+        case AtlasTile::kTitaniumOre: {
+            const std::uint32_t h = HashPixel(px, py, 331U);
+            const bool vein = ((px + py * 3) % 7 == 0 && (h % 3U) != 0U) ||
+                              ((h % 11U) == 0U && px > 1 && px < 14 && py > 1 && py < 14);
+            if (vein) {
+                switch (tile) {
+                    case AtlasTile::kCoalOre:
+                        return PixelRgba{28, 30, 34, 255};
+                    case AtlasTile::kCopperOre:
+                        return PixelRgba{216, 118, 54, 255};
+                    case AtlasTile::kTinOre:
+                        return PixelRgba{182, 198, 208, 255};
+                    case AtlasTile::kIronOre:
+                        return PixelRgba{174, 118, 92, 255};
+                    case AtlasTile::kGoldOre:
+                        return PixelRgba{248, 204, 48, 255};
+                    case AtlasTile::kPlatinumOre:
+                        return PixelRgba{212, 232, 248, 255};
+                    case AtlasTile::kTitaniumOre:
+                        return PixelRgba{156, 174, 204, 255};
+                    default:
+                        break;
+                }
+            }
+            const int noise = static_cast<int>(h % 17U) - 8;
+            return Vary(PixelRgba{120, 124, 132, 255}, noise);
+        }
+
+        case AtlasTile::kGemBlock: {
+            const bool facet = (px == 3 || px == 12 || py == 3 || py == 12 ||
+                                (px + py == 15 && px > 3 && px < 12));
+            const int glint = ((px - py) == 0 && px > 4 && px < 11) ? 45 : 0;
+            const int noise = static_cast<int>(HashPixel(px, py, 353U) % 13U) - 6;
+            return Vary(PixelRgba{210, 210, 218, 255}, (facet ? -32 : 0) + glint + noise);
+        }
+
+        case AtlasTile::kTimeCrystalBlock: {
+            const bool rim = (px <= 1 || px >= 14 || py <= 1 || py >= 14);
+            const bool core = (px >= 5 && px <= 10 && py >= 4 && py <= 11);
+            if (core && ((px + py) % 3 == 0)) {
+                return PixelRgba{242, 218, 255, 255};
+            }
+            if (rim) {
+                return PixelRgba{96, 62, 172, 255};
+            }
+            const int noise = static_cast<int>(HashPixel(px, py, 379U) % 17U) - 8;
+            return Vary(PixelRgba{152, 108, 246, 255}, noise);
+        }
     }
     return PixelRgba{255, 255, 255, 255};
 }
@@ -242,7 +330,7 @@ TextureAtlasData BuildProceduralTextureAtlas() {
             static_cast<std::size_t>(atlas.height) * 4U,
         255U);
 
-    constexpr std::array<AtlasTile, 16> kTiles = {{
+    constexpr std::array<AtlasTile, 30> kTiles = {{
         AtlasTile::kWhite,
         AtlasTile::kGrassTop,
         AtlasTile::kGrassSide,
@@ -259,6 +347,20 @@ TextureAtlasData BuildProceduralTextureAtlas() {
         AtlasTile::kGlass,
         AtlasTile::kReinforcedPlatform,
         AtlasTile::kTorchWood,
+        AtlasTile::kSandstone,
+        AtlasTile::kRedMarble,
+        AtlasTile::kGranite,
+        AtlasTile::kBlackSand,
+        AtlasTile::kLapisLazuli,
+        AtlasTile::kCoalOre,
+        AtlasTile::kCopperOre,
+        AtlasTile::kTinOre,
+        AtlasTile::kIronOre,
+        AtlasTile::kGoldOre,
+        AtlasTile::kPlatinumOre,
+        AtlasTile::kTitaniumOre,
+        AtlasTile::kGemBlock,
+        AtlasTile::kTimeCrystalBlock,
     }};
 
     for (const AtlasTile tile : kTiles) {

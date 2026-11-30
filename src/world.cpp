@@ -45,6 +45,10 @@ void World::Initialize(const WorldConfig& config) {
     }
 }
 
+const WorldConfig& World::Config() const noexcept {
+    return config_;
+}
+
 int World::Width() const noexcept {
     return config_.width;
 }
@@ -117,11 +121,15 @@ void World::SetForeground(int x, int y, BlockType type) {
     }
     const int wx = WrapX(x);
     Chunk& chunk = EnsureChunk(wx / kChunkSize, y / kChunkSize);
-    Tile& tile = chunk.At(wx % kChunkSize, y % kChunkSize);
-    if (tile.foreground == type) {
+    const int lx = wx % kChunkSize;
+    const int ly = y % kChunkSize;
+    Tile& tile = chunk.At(lx, ly);
+    const std::uint8_t target_water = (type == BlockType::kWater) ? 8U : 0U;
+    if (tile.foreground == type && chunk.WaterLevelAt(lx, ly) == target_water) {
         return;
     }
     tile.foreground = type;
+    chunk.WaterLevelAt(lx, ly) = target_water;
     ++chunk.revision;
     ++world_revision_;
 }
@@ -185,9 +193,76 @@ void World::SetTile(int x, int y, Tile tile) {
     }
     const int wx = WrapX(x);
     Chunk& chunk = EnsureChunk(wx / kChunkSize, y / kChunkSize);
-    chunk.At(wx % kChunkSize, y % kChunkSize) = tile;
+    const int lx = wx % kChunkSize;
+    const int ly = y % kChunkSize;
+    chunk.At(lx, ly) = tile;
+    chunk.WaterLevelAt(lx, ly) = (tile.foreground == BlockType::kWater) ? 8U : 0U;
     ++chunk.revision;
     ++world_revision_;
+}
+
+std::uint8_t World::GetWaterLevel(int x, int y) const noexcept {
+    if (!IsValidY(y) || config_.width <= 0) {
+        return 0;
+    }
+    const int wx = WrapX(x);
+    const Chunk* chunk = FindChunk(wx / kChunkSize, y / kChunkSize);
+    if (chunk == nullptr) {
+        return 0;
+    }
+    const int lx = wx % kChunkSize;
+    const int ly = y % kChunkSize;
+    const Tile& tile = chunk->At(lx, ly);
+    if (tile.foreground != BlockType::kWater) {
+        return 0;
+    }
+    const std::uint8_t lvl = chunk->WaterLevelAt(lx, ly);
+    return lvl > 0 ? lvl : 8U;
+}
+
+void World::SetWaterLevel(int x, int y, std::uint8_t level) {
+    if (!IsValidY(y) || config_.width <= 0) {
+        return;
+    }
+    const std::uint8_t clamped = std::min<std::uint8_t>(level, 8U);
+    const int wx = WrapX(x);
+    Chunk& chunk = EnsureChunk(wx / kChunkSize, y / kChunkSize);
+    const int lx = wx % kChunkSize;
+    const int ly = y % kChunkSize;
+    Tile& tile = chunk.At(lx, ly);
+
+    if (clamped == 0U) {
+        if (tile.foreground == BlockType::kWater) {
+            tile.foreground = BlockType::kAir;
+            chunk.WaterLevelAt(lx, ly) = 0U;
+            ++chunk.revision;
+            ++world_revision_;
+        } else if (chunk.WaterLevelAt(lx, ly) != 0U) {
+            chunk.WaterLevelAt(lx, ly) = 0U;
+            ++chunk.revision;
+            ++world_revision_;
+        }
+        return;
+    }
+
+    if (tile.foreground == BlockType::kAir || tile.foreground == BlockType::kWater) {
+        if (tile.foreground != BlockType::kWater ||
+            chunk.WaterLevelAt(lx, ly) != clamped) {
+            tile.foreground = BlockType::kWater;
+            chunk.WaterLevelAt(lx, ly) = clamped;
+            ++chunk.revision;
+            ++world_revision_;
+        }
+    }
+}
+
+int World::LandmarkX(int index) const noexcept {
+    const int idx = ((index % 4) + 4) % 4;
+    return WrapX((config_.width * idx) / 4);
+}
+
+int World::MagmaHeightAt(int x) const noexcept {
+    return ComputeMagmaHeight(config_, WrapX(x));
 }
 
 bool World::CanMineBackwall(int x, int y) const noexcept {

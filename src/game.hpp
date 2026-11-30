@@ -31,6 +31,8 @@ private:
     bool follow_worker_ = true;
     int last_reveal_x_ = -999999;
     int last_reveal_y_ = -999999;
+    float fluid_accumulator_ = 0.0F;
+    int fluid_step_parity_ = 0;
     std::string last_window_title_;
 };
 

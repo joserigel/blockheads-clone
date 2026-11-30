@@ -47,8 +47,57 @@ AtlasTile AtlasTileForSolidBlock(BlockType type) noexcept {
             return AtlasTile::kGlass;
         case BlockType::kReinforcedPlatform:
             return AtlasTile::kReinforcedPlatform;
+        case BlockType::kSandstone:
+            return AtlasTile::kSandstone;
+        case BlockType::kRedMarble:
+            return AtlasTile::kRedMarble;
+        case BlockType::kGranite:
+            return AtlasTile::kGranite;
+        case BlockType::kBlackSand:
+            return AtlasTile::kBlackSand;
+        case BlockType::kLapisLazuli:
+            return AtlasTile::kLapisLazuli;
+        case BlockType::kCoalOre:
+            return AtlasTile::kCoalOre;
+        case BlockType::kCopperOre:
+            return AtlasTile::kCopperOre;
+        case BlockType::kTinOre:
+            return AtlasTile::kTinOre;
+        case BlockType::kIronOre:
+            return AtlasTile::kIronOre;
+        case BlockType::kGoldOre:
+            return AtlasTile::kGoldOre;
+        case BlockType::kPlatinumOre:
+            return AtlasTile::kPlatinumOre;
+        case BlockType::kTitaniumOre:
+            return AtlasTile::kTitaniumOre;
+        case BlockType::kAmethystBlock:
+        case BlockType::kSapphireBlock:
+        case BlockType::kEmeraldBlock:
+        case BlockType::kRubyBlock:
+        case BlockType::kDiamondBlock:
+            return AtlasTile::kGemBlock;
+        case BlockType::kTimeCrystalBlock:
+            return AtlasTile::kTimeCrystalBlock;
     }
     return AtlasTile::kWhite;
+}
+
+ColorRgb SolidBlockTint(BlockType type) noexcept {
+    switch (type) {
+        case BlockType::kAmethystBlock:
+            return ColorRgb{0.78F, 0.36F, 0.96F};
+        case BlockType::kSapphireBlock:
+            return ColorRgb{0.22F, 0.50F, 0.98F};
+        case BlockType::kEmeraldBlock:
+            return ColorRgb{0.20F, 0.88F, 0.44F};
+        case BlockType::kRubyBlock:
+            return ColorRgb{0.96F, 0.20F, 0.28F};
+        case BlockType::kDiamondBlock:
+            return ColorRgb{0.80F, 0.98F, 1.00F};
+        default:
+            return ColorRgb{1.0F, 1.0F, 1.0F};
+    }
 }
 
 AtlasTile AtlasTileForBackwall(BlockType type) noexcept {
@@ -65,7 +114,8 @@ LightPair SampleTileLight(const World& world, int wx, int wy) noexcept {
     const float denom = static_cast<float>(kMaxLightLevel);
     float sky = static_cast<float>(world.GetSkyLight(wx, wy)) / denom;
     float blk = static_cast<float>(world.GetBlockLight(wx, wy)) / denom;
-    if (world.GetTile(wx, wy).foreground == BlockType::kMagma) {
+    const BlockType fg = world.GetTile(wx, wy).foreground;
+    if (fg == BlockType::kMagma || fg == BlockType::kTimeCrystalBlock) {
         blk = 1.0F;
     }
     return LightPair{std::clamp(sky, 0.0F, 1.0F), std::clamp(blk, 0.0F, 1.0F)};
@@ -299,6 +349,14 @@ void EmitMidgroundLightFixture(std::vector<BlockVertex>& out,
         return;
     }
 
+    if (type == MidgroundType::kGoldenChest) {
+        EmitColoredQuad(out, wx + 0.12F, wy, wx + 0.88F, wy + 0.64F,
+                        -0.76F, 0.98F, 0.80F, 0.18F, tile_light.sky, tile_light.block, white_uv);
+        EmitColoredQuad(out, wx + 0.42F, wy + 0.30F, wx + 0.58F, wy + 0.46F,
+                        -0.73F, 0.36F, 0.86F, 1.00F, -1.0F, 1.0F, white_uv);
+        return;
+    }
+
     if (type == MidgroundType::kKiln || type == MidgroundType::kFurnace) {
         const bool is_furnace = (type == MidgroundType::kFurnace);
         EmitFrontQuad(out, wx + 0.10F, wy, wx + 0.90F, wy + 0.88F, -0.76F,
@@ -385,6 +443,42 @@ ColorRgb GetBlockMapColor(BlockType type) noexcept {
             return ColorRgb{0.72F, 0.90F, 0.96F};
         case BlockType::kReinforcedPlatform:
             return ColorRgb{0.48F, 0.52F, 0.58F};
+        case BlockType::kSandstone:
+            return ColorRgb{0.79F, 0.64F, 0.42F};
+        case BlockType::kRedMarble:
+            return ColorRgb{0.68F, 0.30F, 0.28F};
+        case BlockType::kGranite:
+            return ColorRgb{0.42F, 0.43F, 0.47F};
+        case BlockType::kBlackSand:
+            return ColorRgb{0.18F, 0.19F, 0.22F};
+        case BlockType::kLapisLazuli:
+            return ColorRgb{0.15F, 0.32F, 0.76F};
+        case BlockType::kCoalOre:
+            return ColorRgb{0.26F, 0.27F, 0.30F};
+        case BlockType::kCopperOre:
+            return ColorRgb{0.78F, 0.46F, 0.24F};
+        case BlockType::kTinOre:
+            return ColorRgb{0.66F, 0.72F, 0.76F};
+        case BlockType::kIronOre:
+            return ColorRgb{0.62F, 0.45F, 0.36F};
+        case BlockType::kGoldOre:
+            return ColorRgb{0.94F, 0.78F, 0.20F};
+        case BlockType::kPlatinumOre:
+            return ColorRgb{0.78F, 0.86F, 0.94F};
+        case BlockType::kTitaniumOre:
+            return ColorRgb{0.58F, 0.66F, 0.78F};
+        case BlockType::kAmethystBlock:
+            return ColorRgb{0.74F, 0.36F, 0.92F};
+        case BlockType::kSapphireBlock:
+            return ColorRgb{0.22F, 0.48F, 0.96F};
+        case BlockType::kEmeraldBlock:
+            return ColorRgb{0.20F, 0.86F, 0.44F};
+        case BlockType::kRubyBlock:
+            return ColorRgb{0.94F, 0.18F, 0.26F};
+        case BlockType::kDiamondBlock:
+            return ColorRgb{0.78F, 0.96F, 1.00F};
+        case BlockType::kTimeCrystalBlock:
+            return ColorRgb{0.64F, 0.44F, 0.98F};
     }
     return ColorRgb{0.0F, 0.0F, 0.0F};
 }
@@ -456,6 +550,7 @@ ChunkMeshData BuildChunkMesh(const World& world, int chunk_x, int chunk_y) {
             if (IsSolidOpaque(tile.foreground)) {
                 constexpr float kFrontZ = 0.0F;
                 constexpr float kBackZ = -1.0F;
+                const std::size_t vert_start = mesh.opaque_vertices.size();
 
                 const AtlasTile front_tile =
                     AtlasTileForSolidBlock(tile.foreground);
@@ -550,6 +645,15 @@ ChunkMeshData BuildChunkMesh(const World& world, int chunk_x, int chunk_y) {
                                  front_uv,
                                  left_light);
                 }
+
+                const ColorRgb tint = SolidBlockTint(tile.foreground);
+                if (tint.r != 1.0F || tint.g != 1.0F || tint.b != 1.0F) {
+                    for (std::size_t i = vert_start; i < mesh.opaque_vertices.size(); ++i) {
+                        mesh.opaque_vertices[i].r *= tint.r;
+                        mesh.opaque_vertices[i].g *= tint.g;
+                        mesh.opaque_vertices[i].b *= tint.b;
+                    }
+                }
             } else {
                 if (tile.backwall != BlockType::kAir) {
                     const float base_shade =
@@ -577,29 +681,62 @@ ChunkMeshData BuildChunkMesh(const World& world, int chunk_x, int chunk_y) {
                 }
                 if (IsFluid(tile.foreground)) {
                     const UvRect water_uv = GetAtlasUv(AtlasTile::kWater);
-                    EmitFrontQuad(mesh.translucent_vertices,
-                                  x0,
-                                  y0,
-                                  x1,
-                                  y1,
-                                  -0.06F,
-                                  {{0.95F, 0.95F, 0.95F, 0.95F}},
-                                  0.46F,
-                                  water_uv,
-                                  self_light);
+                    auto water_height = [&](int tx, int ty) noexcept -> float {
+                        const Tile nb = world.GetTile(tx, ty);
+                        if (nb.foreground == BlockType::kWater) {
+                            if (world.GetTile(tx, ty + 1).foreground == BlockType::kWater) {
+                                return 1.0F;
+                            }
+                            return static_cast<float>(std::max<std::uint8_t>(
+                                       1U, world.GetWaterLevel(tx, ty))) /
+                                   8.0F;
+                        }
+                        return -1.0F;
+                    };
+
+                    const float base_h = water_height(wx, wy);
+                    float h_left = base_h;
+                    float h_right = base_h;
+                    if (base_h < 1.0F) {
+                        const float l_nb = water_height(wx - 1, wy);
+                        const float r_nb = water_height(wx + 1, wy);
+                        if (l_nb >= 0.0F) {
+                            h_left = 0.5F * (base_h + l_nb);
+                        } else if (!IsSolidOpaque(world.GetTile(wx - 1, wy).foreground)) {
+                            h_left = std::max(0.10F, base_h - 0.08F);
+                        }
+                        if (r_nb >= 0.0F) {
+                            h_right = 0.5F * (base_h + r_nb);
+                        } else if (!IsSolidOpaque(world.GetTile(wx + 1, wy).foreground)) {
+                            h_right = std::max(0.10F, base_h - 0.08F);
+                        }
+                    }
+
+                    const float top_l = y0 + h_left;
+                    const float top_r = y0 + h_right;
+                    AppendQuad(
+                        mesh.translucent_vertices,
+                        BlockVertex{x0, y0, -0.06F, 0.95F, 0.95F, 0.95F, 0.46F,
+                                    water_uv.u0, water_uv.v0, self_light.sky, self_light.block},
+                        BlockVertex{x1, y0, -0.06F, 0.95F, 0.95F, 0.95F, 0.46F,
+                                    water_uv.u1, water_uv.v0, self_light.sky, self_light.block},
+                        BlockVertex{x1, top_r, -0.06F, 0.95F, 0.95F, 0.95F, 0.46F,
+                                    water_uv.u1, water_uv.v1, self_light.sky, self_light.block},
+                        BlockVertex{x0, top_l, -0.06F, 0.95F, 0.95F, 0.95F, 0.46F,
+                                    water_uv.u0, water_uv.v1, self_light.sky, self_light.block});
+
                     const Tile above = world.GetTile(wx, wy + 1);
                     if (above.foreground == BlockType::kAir) {
-                        EmitTopQuad(mesh.translucent_vertices,
-                                    x0,
-                                    x1,
-                                    y1,
-                                    -1.0F,
-                                    -0.06F,
-                                    1.0F,
-                                    0.78F,
-                                    0.68F,
-                                    water_uv,
-                                    self_light);
+                        AppendQuad(
+                            mesh.translucent_vertices,
+                            BlockVertex{x0, top_l, -0.06F, 1.0F, 1.0F, 1.0F, 0.68F,
+                                        water_uv.u0, water_uv.v0, self_light.sky, self_light.block},
+                            BlockVertex{x1, top_r, -0.06F, 1.0F, 1.0F, 1.0F, 0.68F,
+                                        water_uv.u1, water_uv.v0, self_light.sky, self_light.block},
+                            BlockVertex{x1, top_r, -1.0F, 0.78F, 0.78F, 0.78F, 0.68F,
+                                        water_uv.u1, water_uv.v1, self_light.sky, self_light.block},
+                            BlockVertex{x0, top_l, -1.0F, 0.78F, 0.78F, 0.78F, 0.68F,
+                                        water_uv.u0, water_uv.v1, self_light.sky, self_light.block});
                     }
                 }
             }

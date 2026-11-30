@@ -554,7 +554,9 @@ void Renderer::DrawFrame(const World& world,
                          const RenderOverlayState& overlay,
                          const Hud& hud,
                          const WorldClock& clock,
-                         float time_scale) noexcept {
+                         float time_scale,
+                         float ambient_temp_c,
+                         WeatherType weather) noexcept {
     int framebuffer_width = 0;
     int framebuffer_height = 0;
     glfwGetFramebufferSize(window_, &framebuffer_width, &framebuffer_height);
@@ -575,11 +577,11 @@ void Renderer::DrawFrame(const World& world,
         const VisibleChunkRange visible = camera.ComputeVisibleChunks(aspect);
         EnsureVisibleChunksUploaded(world, visible);
         RenderOpaqueWorldChunks(world, camera, sky, visible, aspect);
-        RenderEntitiesAndOverlays(world, camera, worker, sky, overlay, aspect);
+        RenderEntitiesAndOverlays(world, camera, worker, sky, overlay, aspect, weather);
         RenderTranslucentWorldChunks(world, camera, sky, visible, aspect);
     }
 
-    RenderHudOverlay(world, worker, hud, clock, time_scale);
+    RenderHudOverlay(world, worker, hud, clock, time_scale, ambient_temp_c, weather);
     glfwSwapBuffers(window_);
 }
 
@@ -839,7 +841,8 @@ void Renderer::RenderEntitiesAndOverlays(const World& world,
                                          const Worker& worker,
                                          const SkyState& sky,
                                          const RenderOverlayState& overlay,
-                                         float aspect_ratio) noexcept {
+                                         float aspect_ratio,
+                                         WeatherType weather) noexcept {
     std::vector<BlockVertex> vertices;
     vertices.reserve(512);
 
@@ -893,6 +896,39 @@ void Renderer::RenderEntitiesAndOverlays(const World& world,
         const float hz = overlay.hovered_tile.hit_foreground ? 0.03F : -0.96F;
         AppendTileOutline(
             vertices, hx, hy, hz, 0.08F, ToolMatchColor(overlay.hover_match));
+    }
+
+    // Weather precipitation particles (Rain streaks / Snowflakes) above surface.
+    if (weather == WeatherType::kRain || weather == WeatherType::kSnow) {
+        const float vis_h = camera.VisibleHeight();
+        const float vis_w = vis_h * std::max(0.1F, aspect_ratio);
+        const float left_x = camera.CenterX() - vis_w * 0.55F;
+        const float bot_y = camera.CenterY() - vis_h * 0.55F;
+        const float t = static_cast<float>(glfwGetTime());
+        const bool is_snow = (weather == WeatherType::kSnow);
+        const float fall_speed = is_snow ? 3.2F : 16.0F;
+        const int particle_count = is_snow ? 90 : 120;
+        const ColorRgb col =
+            is_snow ? ColorRgb{0.94F, 0.97F, 1.00F} : ColorRgb{0.48F, 0.74F, 0.98F};
+
+        for (int i = 0; i < particle_count; ++i) {
+            const float seed_x = static_cast<float>((i * 73 + 19) % 100) / 100.0F;
+            const float seed_y = static_cast<float>((i * 41 + 7) % 100) / 100.0F;
+            const float drift_x = is_snow ? std::sin(t * 2.0F + static_cast<float>(i)) * 0.6F
+                                          : -t * 2.2F;
+            const float px = left_x + std::fmod(seed_x * vis_w * 1.1F + drift_x + 1000.0F,
+                                                vis_w * 1.1F);
+            const float py = bot_y + std::fmod(seed_y * vis_h * 1.1F - t * fall_speed + 1000.0F,
+                                               vis_h * 1.1F);
+            const int wx = world.WrapX(static_cast<int>(std::floor(px)));
+            const int wy = static_cast<int>(std::floor(py));
+            if (world.IsValidY(wy) && wy > world.SurfaceHeightAt(wx) &&
+                world.GetTile(wx, wy).foreground == BlockType::kAir) {
+                const float w = is_snow ? 0.14F : 0.05F;
+                const float h = is_snow ? 0.14F : 0.42F;
+                AppendFrontQuad(vertices, px, py, px + w, py + h, 0.06F, col);
+            }
+        }
     }
 
     if (vertices.empty()) {
@@ -995,7 +1031,9 @@ void Renderer::RenderHudOverlay(const World& world,
                                 const Worker& worker,
                                 const Hud& hud,
                                 const WorldClock& clock,
-                                float time_scale) noexcept {
+                                float time_scale,
+                                float ambient_temp_c,
+                                WeatherType weather) noexcept {
     int win_w = 0;
     int win_h = 0;
     glfwGetWindowSize(window_, &win_w, &win_h);
@@ -1003,8 +1041,8 @@ void Renderer::RenderHudOverlay(const World& world,
         return;
     }
 
-    const std::vector<BlockVertex> verts =
-        hud.BuildVertices(win_w, win_h, world, worker, clock, time_scale);
+    const std::vector<BlockVertex> verts = hud.BuildVertices(
+        win_w, win_h, world, worker, clock, time_scale, ambient_temp_c, weather);
     if (verts.empty()) {
         return;
     }

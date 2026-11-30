@@ -203,9 +203,9 @@ void TestDryLandSpawnAndTextureAtlas() {
 
     const blockheads::TextureAtlasData atlas =
         blockheads::BuildProceduralTextureAtlas();
-    Expect(atlas.width == 64 && atlas.height == 64 &&
-               atlas.rgba.size() == 64U * 64U * 4U,
-           "Procedural atlas should be a 64x64 RGBA buffer");
+    Expect(atlas.width == 128 && atlas.height == 64 &&
+               atlas.rgba.size() == 128U * 64U * 4U,
+           "Procedural atlas should be a 128x64 RGBA buffer");
 
     const int grass_side_idx = static_cast<int>(blockheads::AtlasTile::kGrassSide);
     const int base_x = (grass_side_idx % blockheads::kAtlasGridCols) *
@@ -213,10 +213,10 @@ void TestDryLandSpawnAndTextureAtlas() {
     const int base_y = (grass_side_idx / blockheads::kAtlasGridCols) *
                        blockheads::kAtlasTileSize;
     const std::size_t top_px =
-        (static_cast<std::size_t>(base_y + 15) * 64U + static_cast<std::size_t>(base_x + 4)) *
+        (static_cast<std::size_t>(base_y + 15) * 128U + static_cast<std::size_t>(base_x + 4)) *
         4U;
     const std::size_t bot_px =
-        (static_cast<std::size_t>(base_y) * 64U + static_cast<std::size_t>(base_x + 4)) *
+        (static_cast<std::size_t>(base_y) * 128U + static_cast<std::size_t>(base_x + 4)) *
         4U;
     Expect(atlas.rgba[top_px + 1U] > atlas.rgba[bot_px + 1U],
            "Grass side top row should be greener than bottom dirt row");

@@ -59,6 +59,11 @@ int WorldClock::MoonPhase() const noexcept {
     return (DayNumber() - 1) % 8;
 }
 
+Season WorldClock::CurrentSeason() const noexcept {
+    const int season_idx = ((DayNumber() - 1) / kDaysPerSeason) % 4;
+    return static_cast<Season>(season_idx);
+}
+
 double WorldClock::ElapsedSeconds() const noexcept {
     return elapsed_seconds_;
 }
@@ -69,6 +74,7 @@ SkyState WorldClock::EvaluateSky(float camera_world_x,
     sky.time_of_day = TimeOfDay();
     sky.day_number = DayNumber();
     sky.moon_phase = MoonPhase();
+    sky.season = CurrentSeason();
 
     // Sun elevation: -1 at midnight (0.0), 0 at dawn/dusk (0.25/0.75), +1 at noon (0.5).
     const float sun_elev = -std::cos(sky.time_of_day * kTwoPi);

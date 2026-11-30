@@ -42,7 +42,9 @@ endif()
 add_library(blockheads_sim STATIC
     src/camera.cpp
     src/chunk_mesh.cpp
+    src/climate.cpp
     src/crafting.cpp
+    src/fluids.cpp
     src/inventory.cpp
     src/lighting.cpp
     src/pathfinder.cpp
@@ -117,4 +119,10 @@ if(BUILD_TESTING)
     )
     target_link_libraries(blockheads_survival_tests PRIVATE blockheads_sim)
     add_test(NAME blockheads_survival_tests COMMAND blockheads_survival_tests)
+
+    add_executable(blockheads_phase5_tests
+        tests/phase5_tests.cpp
+    )
+    target_link_libraries(blockheads_phase5_tests PRIVATE blockheads_sim)
+    add_test(NAME blockheads_phase5_tests COMMAND blockheads_phase5_tests)
 endif()

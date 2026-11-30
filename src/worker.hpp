@@ -81,7 +81,11 @@ public:
     bool IsRestingOrMeditating() const noexcept;
 
     void ClearQueue() noexcept;
-    void Update(World& world, float dt, bool is_night = false);
+    void Update(World& world,
+                float dt,
+                bool is_night = false,
+                float ambient_temp_c = 20.0F,
+                bool is_raining = false);
 
     float PosX() const noexcept;
     float PosY() const noexcept;
@@ -110,7 +114,9 @@ private:
                         MidgroundType midground,
                         ItemId tool);
     SurvivalContext BuildSurvivalContext(const World& world,
-                                         bool is_night) const noexcept;
+                                         bool is_night,
+                                         float ambient_temp_c,
+                                         bool is_raining) const noexcept;
 
     bool initialized_ = false;
     bool consume_inventory_ = true;

@@ -7,7 +7,7 @@
 namespace blockheads {
 
 inline constexpr int kAtlasTileSize = 16;
-inline constexpr int kAtlasGridCols = 4;
+inline constexpr int kAtlasGridCols = 8;
 inline constexpr int kAtlasGridRows = 4;
 
 enum class AtlasTile : std::uint8_t {
@@ -27,6 +27,20 @@ enum class AtlasTile : std::uint8_t {
     kGlass,
     kReinforcedPlatform,
     kTorchWood,
+    kSandstone,
+    kRedMarble,
+    kGranite,
+    kBlackSand,
+    kLapisLazuli,
+    kCoalOre,
+    kCopperOre,
+    kTinOre,
+    kIronOre,
+    kGoldOre,
+    kPlatinumOre,
+    kTitaniumOre,
+    kGemBlock,
+    kTimeCrystalBlock,
 };
 
 struct UvRect {

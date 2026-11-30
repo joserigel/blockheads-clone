@@ -9,7 +9,7 @@ namespace {
 
 constexpr ItemInfo kUnknownItem{};
 
-const std::array<ItemInfo, 55> kItemTable = {{
+const std::array<ItemInfo, 78> kItemTable = {{
     // kNone
     {"Bare Hand", "HAND", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.85F, 0.70F, 0.55F},
     // kDirt
@@ -118,6 +118,52 @@ const std::array<ItemInfo, 55> kItemTable = {{
     {"Linen Pants", "PANT", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, true, WearableSlot::kLegs, 0.25F, 0.26F, 0.34F, 0.48F},
     // kFurBoots
     {"Fur Boots", "BOOT", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, true, WearableSlot::kFeet, 0.50F, 0.54F, 0.40F, 0.28F},
+    // kSandstone
+    {"Sandstone", "SDST", 99, BlockType::kSandstone, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.78F, 0.64F, 0.44F},
+    // kRedMarble
+    {"Red Marble", "RMBL", 99, BlockType::kRedMarble, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.72F, 0.34F, 0.32F},
+    // kGranite
+    {"Granite", "GRNT", 99, BlockType::kGranite, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.44F, 0.44F, 0.48F},
+    // kBlackSand
+    {"Black Sand", "BSND", 99, BlockType::kBlackSand, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.22F, 0.22F, 0.25F},
+    // kLapisLazuli
+    {"Lapis Lazuli", "LAPS", 99, BlockType::kLapisLazuli, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.16F, 0.34F, 0.80F},
+    // kBasalt
+    {"Basalt", "BSLT", 99, BlockType::kBasalt, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.16F, 0.17F, 0.20F},
+    // kGoldOre
+    {"Gold Ore", "AUOR", 99, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.94F, 0.78F, 0.20F},
+    // kPlatinumOre
+    {"Platinum Ore", "PTOR", 99, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.76F, 0.84F, 0.92F},
+    // kTitaniumOre
+    {"Titanium Ore", "TIOR", 99, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.62F, 0.68F, 0.78F},
+    // kGoldIngot
+    {"Gold Ingot", "GOLD", 99, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.98F, 0.82F, 0.22F},
+    // kPlatinumIngot
+    {"Platinum Ingot", "PLAT", 99, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.84F, 0.90F, 0.96F},
+    // kTitaniumIngot
+    {"Titanium Ingot", "TITN", 99, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.70F, 0.76F, 0.84F},
+    // kAmethyst
+    {"Amethyst", "AMTH", 99, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.74F, 0.36F, 0.90F},
+    // kSapphire
+    {"Sapphire", "SAPH", 99, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.22F, 0.48F, 0.96F},
+    // kEmerald
+    {"Emerald", "EMRL", 99, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.20F, 0.86F, 0.44F},
+    // kRuby
+    {"Ruby", "RUBY", 99, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.94F, 0.18F, 0.26F},
+    // kDiamond
+    {"Diamond", "DMND", 99, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.78F, 0.96F, 1.00F},
+    // kSteelLantern
+    {"Steel Lantern", "SLNT", 99, BlockType::kAir, MidgroundType::kSteelLantern, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.92F, 0.96F, 1.00F},
+    // kGoldenChest
+    {"Golden Chest", "GCHS", 99, BlockType::kAir, MidgroundType::kGoldenChest, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.98F, 0.82F, 0.22F},
+    // kNorthPoleHat
+    {"North Pole Hat", "NPHA", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, true, WearableSlot::kHead, 0.75F, 0.92F, 0.96F, 1.00F},
+    // kSunriseHat
+    {"Sunrise Hat", "SRHA", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, true, WearableSlot::kHead, 0.25F, 0.98F, 0.68F, 0.22F},
+    // kSouthPoleBoots
+    {"South Pole Boots", "SPBT", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, true, WearableSlot::kFeet, 0.75F, 0.84F, 0.92F, 1.00F},
+    // kSunsetSkirt
+    {"Sunset Skirt", "SSSK", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, true, WearableSlot::kLegs, 0.25F, 0.92F, 0.34F, 0.62F},
 }};
 
 }  // namespace

@@ -34,6 +34,23 @@ bool IsPickaxeTarget(BlockType type) noexcept {
         case BlockType::kBasalt:
         case BlockType::kGlass:
         case BlockType::kReinforcedPlatform:
+        case BlockType::kSandstone:
+        case BlockType::kRedMarble:
+        case BlockType::kGranite:
+        case BlockType::kLapisLazuli:
+        case BlockType::kCoalOre:
+        case BlockType::kCopperOre:
+        case BlockType::kTinOre:
+        case BlockType::kIronOre:
+        case BlockType::kGoldOre:
+        case BlockType::kPlatinumOre:
+        case BlockType::kTitaniumOre:
+        case BlockType::kAmethystBlock:
+        case BlockType::kSapphireBlock:
+        case BlockType::kEmeraldBlock:
+        case BlockType::kRubyBlock:
+        case BlockType::kDiamondBlock:
+        case BlockType::kTimeCrystalBlock:
             return true;
         default:
             return false;
@@ -89,6 +106,18 @@ ItemId ItemForBlock(BlockType type) noexcept {
             return ItemId::kGlass;
         case BlockType::kReinforcedPlatform:
             return ItemId::kReinforcedPlatform;
+        case BlockType::kSandstone:
+            return ItemId::kSandstone;
+        case BlockType::kRedMarble:
+            return ItemId::kRedMarble;
+        case BlockType::kGranite:
+            return ItemId::kGranite;
+        case BlockType::kBlackSand:
+            return ItemId::kBlackSand;
+        case BlockType::kLapisLazuli:
+            return ItemId::kLapisLazuli;
+        case BlockType::kBasalt:
+            return ItemId::kBasalt;
         default:
             return ItemId::kNone;
     }
@@ -100,6 +129,8 @@ ItemId ItemForMidground(MidgroundType type) noexcept {
             return ItemId::kTorch;
         case MidgroundType::kOilLantern:
             return ItemId::kOilLantern;
+        case MidgroundType::kSteelLantern:
+            return ItemId::kSteelLantern;
         case MidgroundType::kWorkbench:
             return ItemId::kWorkbench;
         case MidgroundType::kCampfire:
@@ -120,6 +151,8 @@ ItemId ItemForMidground(MidgroundType type) noexcept {
             return ItemId::kSoftBed;
         case MidgroundType::kWoodenChest:
             return ItemId::kWoodenChest;
+        case MidgroundType::kGoldenChest:
+            return ItemId::kGoldenChest;
         default:
             return ItemId::kNone;
     }
@@ -493,7 +526,11 @@ void Worker::ClearQueue() noexcept {
     gear_indicator_timer_ = 0.0F;
 }
 
-void Worker::Update(World& world, float dt, bool is_night) {
+void Worker::Update(World& world,
+                    float dt,
+                    bool is_night,
+                    float ambient_temp_c,
+                    bool is_raining) {
     if (!initialized_ || dt <= 0.0F) {
         return;
     }
@@ -502,7 +539,8 @@ void Worker::Update(World& world, float dt, bool is_night) {
         gear_indicator_timer_ = std::max(0.0F, gear_indicator_timer_ - dt);
     }
 
-    const SurvivalContext ctx = BuildSurvivalContext(world, is_night);
+    const SurvivalContext ctx =
+        BuildSurvivalContext(world, is_night, ambient_temp_c, is_raining);
     const SurvivalStepResult step_res = UpdateSurvival(survival_, ctx, dt);
 
     if (step_res.meditation_completed) {
@@ -534,7 +572,8 @@ void Worker::Update(World& world, float dt, bool is_night) {
         return;
     }
 
-    const float speed_mult = WorkSpeedMultiplier(survival_);
+    const float speed_mult = WorkSpeedMultiplier(survival_, ctx.has_speed_artifact);
+    const float move_speed_mult = speed_mult * (ctx.has_move_artifact ? 2.0F : 1.0F);
 
     while (!queue_.empty()) {
         if (!active_task_routed_) {
@@ -561,8 +600,8 @@ void Worker::Update(World& world, float dt, bool is_night) {
                 (std::abs(dy) > 0.1F && std::abs(dx) < 0.1F)
                     ? kClimbSpeedTilesPerSec
                     : kWalkSpeedTilesPerSec;
-            const float step = base_speed * speed_mult * dt;
-            anim_time_ += dt * speed_mult;
+            const float step = base_speed * move_speed_mult * dt;
+            anim_time_ += dt * move_speed_mult;
 
             if (distance <= step || distance < 1e-4F) {
                 pos_x_ = WrapFloatX(target_x, world.Width());
@@ -840,11 +879,91 @@ void Worker::GrantMineDrops(const World& world,
                             MidgroundType midground,
                             ItemId tool) {
     if (midground != MidgroundType::kNone) {
+        if (midground == MidgroundType::kGoldenChest) {
+            const int wx = world.WrapX(x);
+            bool granted_landmark = false;
+            if (wx == world.LandmarkX(0)) {
+                inventory_.AddItem(ItemId::kNorthPoleHat, 1);
+                granted_landmark = true;
+            } else if (wx == world.LandmarkX(1)) {
+                inventory_.AddItem(ItemId::kSunriseHat, 1);
+                granted_landmark = true;
+            } else if (wx == world.LandmarkX(2)) {
+                inventory_.AddItem(ItemId::kSouthPoleBoots, 1);
+                granted_landmark = true;
+            } else if (wx == world.LandmarkX(3)) {
+                inventory_.AddItem(ItemId::kSunsetSkirt, 1);
+                granted_landmark = true;
+            }
+            if (granted_landmark) {
+                inventory_.AddItem(ItemId::kGoldIngot, 3);
+                inventory_.AddItem(ItemId::kTimeCrystal, 2);
+            } else {
+                inventory_.AddItem(ItemId::kGoldenChest, 1);
+                inventory_.AddItem(ItemId::kGoldIngot, 2);
+                const std::uint32_t gem_roll = NextRand(rng_state_) % 5U;
+                constexpr std::array<ItemId, 5> kGems = {{
+                    ItemId::kAmethyst,
+                    ItemId::kSapphire,
+                    ItemId::kEmerald,
+                    ItemId::kRuby,
+                    ItemId::kDiamond,
+                }};
+                inventory_.AddItem(kGems[gem_roll], 2);
+                inventory_.AddItem(ItemId::kTimeCrystal, 1);
+            }
+            return;
+        }
         const ItemId mid_item = ItemForMidground(midground);
         if (mid_item != ItemId::kNone) {
             inventory_.AddItem(mid_item, 1);
         }
         return;
+    }
+
+    const int ore_qty = IsPickaxeItem(tool) ? 3 : 1;
+    switch (block) {
+        case BlockType::kCoalOre:
+            inventory_.AddItem(ItemId::kCharcoal, ore_qty);
+            return;
+        case BlockType::kCopperOre:
+            inventory_.AddItem(ItemId::kCopperOre, ore_qty);
+            return;
+        case BlockType::kTinOre:
+            inventory_.AddItem(ItemId::kTinOre, ore_qty);
+            return;
+        case BlockType::kIronOre:
+            inventory_.AddItem(ItemId::kIronOre, ore_qty);
+            return;
+        case BlockType::kGoldOre:
+            inventory_.AddItem(ItemId::kGoldOre, ore_qty);
+            return;
+        case BlockType::kPlatinumOre:
+            inventory_.AddItem(ItemId::kPlatinumOre, ore_qty);
+            return;
+        case BlockType::kTitaniumOre:
+            inventory_.AddItem(ItemId::kTitaniumOre, ore_qty);
+            return;
+        case BlockType::kAmethystBlock:
+            inventory_.AddItem(ItemId::kAmethyst, ore_qty);
+            return;
+        case BlockType::kSapphireBlock:
+            inventory_.AddItem(ItemId::kSapphire, ore_qty);
+            return;
+        case BlockType::kEmeraldBlock:
+            inventory_.AddItem(ItemId::kEmerald, ore_qty);
+            return;
+        case BlockType::kRubyBlock:
+            inventory_.AddItem(ItemId::kRuby, ore_qty);
+            return;
+        case BlockType::kDiamondBlock:
+            inventory_.AddItem(ItemId::kDiamond, ore_qty);
+            return;
+        case BlockType::kTimeCrystalBlock:
+            inventory_.AddItem(ItemId::kTimeCrystal, ore_qty);
+            return;
+        default:
+            break;
     }
 
     const ItemId base = ItemForBlock(block);
@@ -864,7 +983,6 @@ void Worker::GrantMineDrops(const World& world,
     } else if (block == BlockType::kSand && roll < 22U) {
         inventory_.AddItem(ItemId::kClay, 1);
     } else if (block == BlockType::kStone) {
-        const int ore_qty = IsPickaxeItem(tool) ? 3 : 1;
         if (roll < 14U) {
             inventory_.AddItem(ItemId::kCopperOre, ore_qty);
         } else if (roll < 24U) {
@@ -878,12 +996,23 @@ void Worker::GrantMineDrops(const World& world,
 }
 
 SurvivalContext Worker::BuildSurvivalContext(const World& world,
-                                             bool is_night) const noexcept {
+                                             bool is_night,
+                                             float ambient_temp_c,
+                                             bool is_raining) const noexcept {
     SurvivalContext ctx;
     ctx.is_working = working_;
     ctx.is_moving = IsMoving();
     ctx.is_night = is_night;
+    ctx.ambient_temp_c = ambient_temp_c;
     ctx.clothing_warmth = inventory_.TotalWarmth();
+    ctx.has_fullness_artifact =
+        (inventory_.Wearable(WearableSlot::kHead).id == ItemId::kNorthPoleHat);
+    ctx.has_speed_artifact =
+        (inventory_.Wearable(WearableSlot::kHead).id == ItemId::kSunriseHat);
+    ctx.has_move_artifact =
+        (inventory_.Wearable(WearableSlot::kFeet).id == ItemId::kSouthPoleBoots);
+    ctx.has_happiness_artifact =
+        (inventory_.Wearable(WearableSlot::kLegs).id == ItemId::kSunsetSkirt);
 
     const int wx = world.WrapX(TileX());
     const int wy = std::clamp(TileY(), 0, std::max(0, world.Height() - 1));
@@ -903,6 +1032,7 @@ SurvivalContext Worker::BuildSurvivalContext(const World& world,
     }
     ctx.sheltered = (feet_tile.backwall != BlockType::kAir &&
                      head_tile.backwall != BlockType::kAir && roof_overhead);
+    ctx.is_wet = ctx.submerged || (is_raining && !ctx.sheltered);
 
     const float sky = static_cast<float>(world.GetSkyLight(wx, head_y)) / 24.0F;
     const float blk = static_cast<float>(world.GetBlockLight(wx, head_y)) / 24.0F;

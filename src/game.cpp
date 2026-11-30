@@ -1,8 +1,12 @@
 #include "game.hpp"
 
+#include "climate.hpp"
+#include "fluids.hpp"
+
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
+#include <cmath>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -158,12 +162,59 @@ int Game::Run() {
             }
         }
 
-        const SkyState sky =
+        SkyState sky =
             clock_.EvaluateSky(camera_.CenterX(), world_.Width());
         const bool is_night =
             (sky.time_of_day < 0.25F || sky.time_of_day > 0.75F);
-        worker_.Update(world_, dt * (worker_.IsRestingOrMeditating() ? 20.0F : 1.0F),
-                       is_night);
+        const int cam_wx =
+            world_.WrapX(static_cast<int>(std::round(camera_.CenterX())));
+        const int cam_wy =
+            std::clamp(static_cast<int>(std::round(camera_.CenterY())),
+                       0,
+                       std::max(0, world_.Height() - 1));
+        const float cam_temp_c =
+            ComputeTemperatureCelsius(world_, sky, cam_wx, cam_wy);
+        const int surface_above =
+            std::clamp(world_.SurfaceHeightAt(cam_wx) + 1, 0, world_.Height() - 1);
+        const float surface_temp_c =
+            ComputeTemperatureCelsius(world_, sky, cam_wx, surface_above);
+        const WeatherType weather =
+            EvaluateWeather(world_, sky, cam_wx, surface_temp_c);
+        sky.sky_light_tint *= WeatherLightMultiplier(weather);
+
+        const int worker_wx = world_.WrapX(worker_.TileX());
+        const int worker_wy =
+            std::clamp(worker_.TileY(), 0, std::max(0, world_.Height() - 1));
+        const float worker_temp_c =
+            ComputeTemperatureCelsius(world_, sky, worker_wx, worker_wy);
+
+        const float sim_dt =
+            dt * (worker_.IsRestingOrMeditating() ? 20.0F : 1.0F);
+        worker_.Update(world_,
+                       sim_dt,
+                       is_night,
+                       worker_temp_c,
+                       weather == WeatherType::kRain);
+
+        fluid_accumulator_ += dt * time_scale;
+        int fluid_substeps = 0;
+        while (fluid_accumulator_ >= 0.25F && fluid_substeps < 2) {
+            fluid_accumulator_ -= 0.25F;
+            const int fx_center = worker_wx;
+            const int fy_center = worker_wy;
+            StepFluidsRegion(world_,
+                             fx_center - 28,
+                             fx_center + 28,
+                             std::max(1, fy_center - 24),
+                             std::min(world_.Height() - 2, fy_center + 24),
+                             surface_temp_c,
+                             true,
+                             fluid_step_parity_++);
+            ++fluid_substeps;
+        }
+        if (fluid_accumulator_ > 0.5F) {
+            fluid_accumulator_ = 0.0F;
+        }
 
         const int cur_tx = world_.WrapX(worker_.TileX());
         const int cur_ty = worker_.TileY();
@@ -184,8 +235,16 @@ int Game::Run() {
         }
 
         UpdateWindowTitle();
-        renderer_.DrawFrame(
-            world_, camera_, worker_, sky, overlay, hud_, clock_, time_scale);
+        renderer_.DrawFrame(world_,
+                            camera_,
+                            worker_,
+                            sky,
+                            overlay,
+                            hud_,
+                            clock_,
+                            time_scale,
+                            cam_temp_c,
+                            weather);
     }
 
     return 0;

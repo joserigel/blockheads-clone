@@ -2,6 +2,7 @@
 #define BLOCKHEADS_SRC_RENDERER_HPP_
 
 #include "camera.hpp"
+#include "climate.hpp"
 #include "hud.hpp"
 #include "shader.hpp"
 #include "worker.hpp"
@@ -39,7 +40,9 @@ public:
                    const RenderOverlayState& overlay,
                    const Hud& hud,
                    const WorldClock& clock,
-                   float time_scale) noexcept;
+                   float time_scale,
+                   float ambient_temp_c = 20.0F,
+                   WeatherType weather = WeatherType::kClear) noexcept;
     void SetWindowTitle(const char* title) noexcept;
     GLFWwindow* Window() const noexcept;
 
@@ -78,7 +81,8 @@ private:
                                    const Worker& worker,
                                    const SkyState& sky,
                                    const RenderOverlayState& overlay,
-                                   float aspect_ratio) noexcept;
+                                   float aspect_ratio,
+                                   WeatherType weather) noexcept;
     void RenderMapView(const World& world,
                        const Camera& camera,
                        const Worker& worker,
@@ -87,7 +91,9 @@ private:
                           const Worker& worker,
                           const Hud& hud,
                           const WorldClock& clock,
-                          float time_scale) noexcept;
+                          float time_scale,
+                          float ambient_temp_c,
+                          WeatherType weather) noexcept;
     void EnsureMapTexture(const World& world) noexcept;
     void CleanupGraphicsResources() noexcept;
 

@@ -38,6 +38,24 @@ enum class BlockType : std::uint8_t {
     kMagma,
     kGlass,
     kReinforcedPlatform,
+    kSandstone,
+    kRedMarble,
+    kGranite,
+    kBlackSand,
+    kLapisLazuli,
+    kCoalOre,
+    kCopperOre,
+    kTinOre,
+    kIronOre,
+    kGoldOre,
+    kPlatinumOre,
+    kTitaniumOre,
+    kAmethystBlock,
+    kSapphireBlock,
+    kEmeraldBlock,
+    kRubyBlock,
+    kDiamondBlock,
+    kTimeCrystalBlock,
 };
 
 constexpr bool IsSolidOpaque(BlockType type) noexcept {
@@ -69,6 +87,7 @@ enum class MidgroundType : std::uint8_t {
     kWoodenBed,
     kSoftBed,
     kWoodenChest,
+    kGoldenChest,
 };
 
 constexpr std::uint8_t MidgroundLightRadius(MidgroundType type) noexcept {
@@ -81,6 +100,7 @@ constexpr std::uint8_t MidgroundLightRadius(MidgroundType type) noexcept {
         case MidgroundType::kWoodenBed:
         case MidgroundType::kSoftBed:
         case MidgroundType::kWoodenChest:
+        case MidgroundType::kGoldenChest:
             return 0;
         case MidgroundType::kTorch:
         case MidgroundType::kIceTorch:
@@ -154,12 +174,21 @@ constexpr const char* MidgroundName(MidgroundType type) noexcept {
             return "Soft Bed";
         case MidgroundType::kWoodenChest:
             return "Wooden Chest";
+        case MidgroundType::kGoldenChest:
+            return "Golden Chest";
     }
     return "Station";
 }
 
 constexpr std::uint8_t BlockEmissiveRadius(BlockType type) noexcept {
-    return (type == BlockType::kMagma) ? 12 : 0;
+    switch (type) {
+        case BlockType::kMagma:
+            return 12;
+        case BlockType::kTimeCrystalBlock:
+            return 10;
+        default:
+            return 0;
+    }
 }
 
 struct Tile {
@@ -176,6 +205,7 @@ struct Chunk {
     std::array<std::uint8_t, kChunkSize * kChunkSize> sky_light{};
     std::array<std::uint8_t, kChunkSize * kChunkSize> block_light{};
     std::array<std::uint8_t, kChunkSize * kChunkSize> explored{};
+    std::array<std::uint8_t, kChunkSize * kChunkSize> water_level{};
 
     const Tile& At(int local_x, int local_y) const noexcept {
         return tiles[static_cast<std::size_t>(local_y * kChunkSize + local_x)];
@@ -208,6 +238,14 @@ struct Chunk {
     std::uint8_t& ExploredAt(int local_x, int local_y) noexcept {
         return explored[static_cast<std::size_t>(local_y * kChunkSize + local_x)];
     }
+
+    std::uint8_t WaterLevelAt(int local_x, int local_y) const noexcept {
+        return water_level[static_cast<std::size_t>(local_y * kChunkSize + local_x)];
+    }
+
+    std::uint8_t& WaterLevelAt(int local_x, int local_y) noexcept {
+        return water_level[static_cast<std::size_t>(local_y * kChunkSize + local_x)];
+    }
 };
 
 struct WorldConfig {
@@ -217,6 +255,12 @@ struct WorldConfig {
     std::uint32_t seed = 1337;
     bool generate_terrain = true;
     bool fog_of_war = true;
+    float terrain_roughness = 1.0F;
+    float rainfall = 1.0F;
+    float temperature_bias_c = 0.0F;
+    float cave_density = 1.0F;
+    float ore_richness = 1.0F;
+    bool generate_sky_islands = true;
 };
 
 struct SpawnLocation {
@@ -228,6 +272,7 @@ class World {
 public:
     void Initialize(const WorldConfig& config = {});
 
+    const WorldConfig& Config() const noexcept;
     int Width() const noexcept;
     int Height() const noexcept;
     int SeaLevel() const noexcept;
@@ -246,6 +291,12 @@ public:
     void SetMidground(int x, int y, MidgroundType type);
     void SetBackwall(int x, int y, BlockType type);
     void SetTile(int x, int y, Tile tile);
+
+    std::uint8_t GetWaterLevel(int x, int y) const noexcept;
+    void SetWaterLevel(int x, int y, std::uint8_t level);
+
+    int LandmarkX(int index) const noexcept;
+    int MagmaHeightAt(int x) const noexcept;
 
     int GetStationLevel(int x, int y) const noexcept;
     void SetStationLevel(int x, int y, int level);

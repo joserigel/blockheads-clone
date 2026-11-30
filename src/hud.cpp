@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -409,7 +410,9 @@ std::vector<BlockVertex> Hud::BuildVertices(int win_width,
                                             const World& world,
                                             const Worker& worker,
                                             const WorldClock& clock,
-                                            float time_scale) const {
+                                            float time_scale,
+                                            float ambient_temp_c,
+                                            WeatherType weather) const {
     std::vector<BlockVertex> out;
     out.reserve(2048);
 
@@ -443,18 +446,26 @@ std::vector<BlockVertex> Hud::BuildVertices(int win_width,
     // Top-right Time & 20x Fast-Forward badge.
     const int total_min =
         static_cast<int>(clock.TimeOfDay() * 24.0F * 60.0F) % (24 * 60);
-    char time_buf[32];
+    char time_buf[36];
     std::snprintf(time_buf, sizeof(time_buf), "DAY %d %02d:%02d",
                   clock.DayNumber(), total_min / 60, total_min % 60);
-    const Rect time_box{static_cast<float>(win_width) - 166.0F, 12.0F, 154.0F, 26.0F};
+    const Rect time_box{static_cast<float>(win_width) - 210.0F, 12.0F, 198.0F, 44.0F};
     AppendPanel(out, time_box, ColorRgba{0.08F, 0.11F, 0.18F, 0.85F},
                 ColorRgba{0.34F, 0.44F, 0.60F, 1.0F});
-    AppendText(out, time_box.x + 10.0F, time_box.y + 8.0F, 1.4F, time_buf,
+    AppendText(out, time_box.x + 10.0F, time_box.y + 7.0F, 1.35F, time_buf,
                ColorRgba{0.94F, 0.96F, 1.0F, 1.0F});
+
+    char cli_buf[48];
+    std::snprintf(cli_buf, sizeof(cli_buf), "%s  %dC  %s",
+                  SeasonName(clock.CurrentSeason()),
+                  static_cast<int>(std::round(ambient_temp_c)),
+                  WeatherName(weather));
+    AppendText(out, time_box.x + 10.0F, time_box.y + 25.0F, 1.15F, cli_buf,
+               ColorRgba{0.76F, 0.88F, 0.98F, 1.0F});
     if (time_scale > 1.5F) {
         char speed_buf[24];
         std::snprintf(speed_buf, sizeof(speed_buf), "%dX FAST", static_cast<int>(time_scale));
-        const Rect badge{time_box.x, time_box.y + 32.0F, 108.0F, 22.0F};
+        const Rect badge{time_box.x, time_box.y + 50.0F, 108.0F, 22.0F};
         AppendPanel(out, badge, ColorRgba{0.20F, 0.16F, 0.06F, 0.90F},
                     ColorRgba{0.98F, 0.82F, 0.24F, 1.0F});
         AppendText(out, badge.x + 10.0F, badge.y + 6.0F, 1.4F, speed_buf,
