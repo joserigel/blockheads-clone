@@ -3,6 +3,7 @@
 
 #include "camera.hpp"
 #include "shader.hpp"
+#include "worker.hpp"
 #include "world.hpp"
 
 #include <cstdint>
@@ -11,6 +12,12 @@
 struct GLFWwindow;
 
 namespace blockheads {
+
+struct RenderOverlayState {
+    PickResult hovered_tile{};
+    ToolMatch hover_match = ToolMatch::kNeutral;
+    bool show_hover = false;
+};
 
 class Renderer {
 public:
@@ -23,24 +30,44 @@ public:
     bool Initialize() noexcept;
     bool ShouldClose() const noexcept;
     void PollEvents() const noexcept;
-    void DrawFrame(const World& world, const Camera& camera) noexcept;
+    void DrawFrame(const World& world,
+                   const Camera& camera,
+                   const Worker& worker,
+                   const RenderOverlayState& overlay) noexcept;
+    void SetWindowTitle(const char* title) noexcept;
     GLFWwindow* Window() const noexcept;
 
 private:
     struct GpuChunkMesh {
-        unsigned int vao = 0;
-        unsigned int vbo = 0;
-        int vertex_count = 0;
+        unsigned int opaque_vao = 0;
+        unsigned int opaque_vbo = 0;
+        int opaque_vertex_count = 0;
+        unsigned int water_vao = 0;
+        unsigned int water_vbo = 0;
+        int water_vertex_count = 0;
         std::uint64_t revision = 0;
     };
 
     bool InitializeWorldPipeline() noexcept;
     bool InitializeMapPipeline() noexcept;
-    void RenderWorldChunks(const World& world,
-                           const Camera& camera,
-                           float aspect_ratio) noexcept;
+    void EnsureVisibleChunksUploaded(const World& world,
+                                     const VisibleChunkRange& visible) noexcept;
+    void RenderOpaqueWorldChunks(const World& world,
+                                 const Camera& camera,
+                                 const VisibleChunkRange& visible,
+                                 float aspect_ratio) noexcept;
+    void RenderWaterWorldChunks(const World& world,
+                                const Camera& camera,
+                                const VisibleChunkRange& visible,
+                                float aspect_ratio) noexcept;
+    void RenderEntitiesAndOverlays(const World& world,
+                                   const Camera& camera,
+                                   const Worker& worker,
+                                   const RenderOverlayState& overlay,
+                                   float aspect_ratio) noexcept;
     void RenderMapView(const World& world,
                        const Camera& camera,
+                       const Worker& worker,
                        float aspect_ratio) noexcept;
     void EnsureMapTexture(const World& world) noexcept;
     void CleanupGraphicsResources() noexcept;
@@ -51,6 +78,9 @@ private:
     bool glfw_initialized_ = false;
     Shader world_shader_;
     Shader map_shader_;
+    unsigned int atlas_texture_ = 0;
+    unsigned int overlay_vao_ = 0;
+    unsigned int overlay_vbo_ = 0;
     unsigned int map_vao_ = 0;
     unsigned int map_vbo_ = 0;
     unsigned int map_texture_ = 0;

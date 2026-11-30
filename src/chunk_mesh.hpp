@@ -11,9 +11,12 @@ struct BlockVertex {
     float x = 0.0F;
     float y = 0.0F;
     float z = 0.0F;
-    float r = 0.0F;
-    float g = 0.0F;
-    float b = 0.0F;
+    float r = 1.0F;
+    float g = 1.0F;
+    float b = 1.0F;
+    float a = 1.0F;
+    float u = 0.0F;
+    float v = 0.0F;
 };
 
 struct ColorRgb {
@@ -23,7 +26,8 @@ struct ColorRgb {
 };
 
 struct ChunkMeshData {
-    std::vector<BlockVertex> vertices;
+    std::vector<BlockVertex> opaque_vertices;
+    std::vector<BlockVertex> water_vertices;
 };
 
 ColorRgb GetBlockMapColor(BlockType type) noexcept;

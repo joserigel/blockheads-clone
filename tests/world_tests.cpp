@@ -1,5 +1,6 @@
 #include "camera.hpp"
 #include "chunk_mesh.hpp"
+#include "texture_atlas.hpp"
 #include "world.hpp"
 
 #include <cmath>
@@ -143,21 +144,31 @@ void TestChunkMeshHiddenFaceCulling() {
 
     // Empty chunk -> 0 vertices.
     const auto empty_mesh = blockheads::BuildChunkMesh(world, 0, 0);
-    Expect(empty_mesh.vertices.empty(), "Empty air chunk should emit 0 vertices");
+    Expect(empty_mesh.opaque_vertices.empty() && empty_mesh.water_vertices.empty(),
+           "Empty air chunk should emit 0 vertices");
 
     // Isolated solid block -> 5 faces (front, top, bottom, left, right) * 6 = 30.
     world.SetForeground(10, 10, blockheads::BlockType::kStone);
     const auto single_mesh = blockheads::BuildChunkMesh(world, 0, 0);
-    Expect(single_mesh.vertices.size() == 30,
+    Expect(single_mesh.opaque_vertices.size() == 30,
            "Isolated solid block should emit 30 vertices (back face culled)");
 
     // Open foreground with backwall -> 1 quad = 6 vertices at z = -1.0f.
     world.SetBackwall(12, 12, blockheads::BlockType::kDirt);
     const auto with_backwall = blockheads::BuildChunkMesh(world, 0, 0);
-    Expect(with_backwall.vertices.size() == 36,
+    Expect(with_backwall.opaque_vertices.size() == 36,
            "Open tile with backwall should add 6 vertices");
-    Expect(with_backwall.vertices.back().z == -1.0F,
+    Expect(with_backwall.opaque_vertices.back().z == -1.0F,
            "Backwall quad should sit on the z=-1.0 plane");
+
+    // Water tile -> translucent water_vertices only, leaving opaque_vertices untouched.
+    world.SetForeground(14, 14, blockheads::BlockType::kWater);
+    const auto with_water = blockheads::BuildChunkMesh(world, 0, 0);
+    Expect(with_water.opaque_vertices.size() == 36,
+           "Water tile should not emit opaque vertices");
+    Expect(with_water.water_vertices.size() == 12 &&
+               with_water.water_vertices.front().a < 0.9F,
+           "Water tile with air above should emit translucent front and top quads");
 
     // Adjacent blocks across the cylindrical seam (x=0 and x=63) should cull
     // their shared side face so each emits 24 vertices (4 exposed faces).
@@ -167,10 +178,46 @@ void TestChunkMeshHiddenFaceCulling() {
     seam_world.SetForeground(63, 20, blockheads::BlockType::kDirt);
     const auto left_seam_chunk = blockheads::BuildChunkMesh(seam_world, 0, 0);
     const auto right_seam_chunk = blockheads::BuildChunkMesh(seam_world, 1, 0);
-    Expect(left_seam_chunk.vertices.size() == 24,
+    Expect(left_seam_chunk.opaque_vertices.size() == 24,
            "Block at x=0 should cull left face against x=width-1");
-    Expect(right_seam_chunk.vertices.size() == 24,
+    Expect(right_seam_chunk.opaque_vertices.size() == 24,
            "Block at x=width-1 should cull right face against x=0");
+}
+
+void TestDryLandSpawnAndTextureAtlas() {
+    blockheads::World default_world;
+    default_world.Initialize();
+    const blockheads::SpawnLocation spawn = default_world.FindDrySpawn();
+    Expect(spawn.y >= default_world.SeaLevel() + 2,
+           "Default spawn should be on dry land above sea level");
+    Expect(default_world.GetTile(spawn.x, spawn.y - 1).foreground ==
+               blockheads::BlockType::kGrass,
+           "Default spawn should stand on grass");
+    Expect(default_world.GetTile(spawn.x, spawn.y).foreground ==
+                   blockheads::BlockType::kAir &&
+               default_world.GetTile(spawn.x, spawn.y + 1).foreground ==
+                   blockheads::BlockType::kAir,
+           "Default spawn should have 2 blocks of open air for the Blockhead");
+
+    const blockheads::TextureAtlasData atlas =
+        blockheads::BuildProceduralTextureAtlas();
+    Expect(atlas.width == 64 && atlas.height == 64 &&
+               atlas.rgba.size() == 64U * 64U * 4U,
+           "Procedural atlas should be a 64x64 RGBA buffer");
+
+    const int grass_side_idx = static_cast<int>(blockheads::AtlasTile::kGrassSide);
+    const int base_x = (grass_side_idx % blockheads::kAtlasGridCols) *
+                       blockheads::kAtlasTileSize;
+    const int base_y = (grass_side_idx / blockheads::kAtlasGridCols) *
+                       blockheads::kAtlasTileSize;
+    const std::size_t top_px =
+        (static_cast<std::size_t>(base_y + 15) * 64U + static_cast<std::size_t>(base_x + 4)) *
+        4U;
+    const std::size_t bot_px =
+        (static_cast<std::size_t>(base_y) * 64U + static_cast<std::size_t>(base_x + 4)) *
+        4U;
+    Expect(atlas.rgba[top_px + 1U] > atlas.rgba[bot_px + 1U],
+           "Grass side top row should be greener than bottom dirt row");
 }
 
 void TestCameraWrapZoomAndMapView() {
@@ -214,6 +261,7 @@ int main() {
     TestDeterministicTerrainAndSeam();
     TestTileMutationAndRevisions();
     TestChunkMeshHiddenFaceCulling();
+    TestDryLandSpawnAndTextureAtlas();
     TestCameraWrapZoomAndMapView();
 
     if (g_failures > 0) {

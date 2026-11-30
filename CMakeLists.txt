@@ -38,10 +38,12 @@ else()
     message(FATAL_ERROR "The GLM package was found but did not export a known CMake target or include path")
 endif()
 
-# Pure simulation library (world, terrain generation, 2.5D meshing, camera, workers).
+# Pure simulation library (world, terrain generation, 2.5D meshing, camera, pathfinding, workers).
 add_library(blockheads_sim STATIC
     src/camera.cpp
     src/chunk_mesh.cpp
+    src/pathfinder.cpp
+    src/texture_atlas.cpp
     src/worker.cpp
     src/world.cpp
     src/world_generator.cpp
@@ -91,4 +93,10 @@ if(BUILD_TESTING)
     )
     target_link_libraries(blockheads_world_tests PRIVATE blockheads_sim)
     add_test(NAME blockheads_world_tests COMMAND blockheads_world_tests)
+
+    add_executable(blockheads_worker_tests
+        tests/worker_tests.cpp
+    )
+    target_link_libraries(blockheads_worker_tests PRIVATE blockheads_sim)
+    add_test(NAME blockheads_worker_tests COMMAND blockheads_worker_tests)
 endif()

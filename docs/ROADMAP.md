@@ -38,13 +38,13 @@ assets/                 # Textures/atlases, shaders, fonts, 3D models (Assimp), 
 * **2.5D Meshing & Renderer:** Batched chunk meshing with hidden-face culling and subtle 3D depth bevels for foreground vs. recessed backwall planes.
 * **Camera & Input:** Mouse-drag / WASD panning, smooth scroll-wheel zoom all the way out to **Map View** (pixelated tiles, full vertical slice), and unit tests in `tests/` for wrap-around coordinates and world generation.
 
-### Phase 2 — Tile Picking, Action Queue & First Blockhead *(Next)*
+### Phase 2 — Tile Picking, Action Queue & First Blockhead *(Done)*
 * **World Picking:** Screen-to-tile raycasting across the 2.5D projection, distinguishing foreground vs. backwall targets and drawing Green/White/Red tool-match outlines.
 * **Worker & Queue:** Implement the first Blockhead with click-to-queue commands (move, mine, place), click-queued-tile cancellation, and spinning-gears pathfinding indicator.
 * **Pathfinding:** Grid A* with cylindrical wrap-around, 1-block auto-stepping, and bare-backwall vertical climbing.
 * **Visuals:** Animated Blockhead placeholder mesh/model and in-world queued action overlays.
 
-### Phase 3 — Backwall Rules, Lighting & Day/Night Cycle
+### Phase 3 — Backwall Rules, Lighting & Day/Night Cycle *(Next)*
 * **Backwall Rules:** Auto-generating backwalls on solid placement (~8–10 blocks downward, blocked by Reinforced Platforms) and enforcing the **2-exposed-sides** backwall removal rule.
 * **Lighting Engine:** Chunk-aware light propagation supporting celestial ambient, **4–5 block solid-earth penetration**, glass/paint light transmission, and emissive/torch radii (Torch ~9, Oil Lantern ~20, Steel Lights ~24, Ice Torch).
 * **Exploration Fog-of-War:** Unvisited chunks remain blackened on the map until explored; dug caves fall dark without local lights.

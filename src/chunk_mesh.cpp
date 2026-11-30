@@ -1,10 +1,15 @@
 #include "chunk_mesh.hpp"
 
+#include "texture_atlas.hpp"
+
 #include <algorithm>
+#include <array>
 
 namespace blockheads {
 
 namespace {
+
+constexpr float kDepthBackShade = 0.72F;
 
 ColorRgb ScaleColor(ColorRgb color, float factor) noexcept {
     return ColorRgb{
@@ -14,11 +19,41 @@ ColorRgb ScaleColor(ColorRgb color, float factor) noexcept {
     };
 }
 
-ColorRgb GetSideFaceColor(BlockType type) noexcept {
-    if (type == BlockType::kGrass) {
-        return GetBlockMapColor(BlockType::kDirt);
+AtlasTile AtlasTileForSolidBlock(BlockType type) noexcept {
+    switch (type) {
+        case BlockType::kAir:
+            return AtlasTile::kWhite;
+        case BlockType::kGrass:
+            return AtlasTile::kGrassSide;
+        case BlockType::kDirt:
+            return AtlasTile::kDirt;
+        case BlockType::kStone:
+            return AtlasTile::kStone;
+        case BlockType::kLimestone:
+            return AtlasTile::kLimestone;
+        case BlockType::kMarble:
+            return AtlasTile::kMarble;
+        case BlockType::kSand:
+            return AtlasTile::kSand;
+        case BlockType::kSnow:
+            return AtlasTile::kSnow;
+        case BlockType::kIce:
+            return AtlasTile::kIce;
+        case BlockType::kWater:
+            return AtlasTile::kWater;
+        case BlockType::kBasalt:
+            return AtlasTile::kBasalt;
+        case BlockType::kMagma:
+            return AtlasTile::kMagma;
     }
-    return GetBlockMapColor(type);
+    return AtlasTile::kWhite;
+}
+
+AtlasTile AtlasTileForBackwall(BlockType type) noexcept {
+    if (type == BlockType::kGrass) {
+        return AtlasTile::kDirt;
+    }
+    return AtlasTileForSolidBlock(type);
 }
 
 void AppendQuad(std::vector<BlockVertex>& out,
@@ -40,12 +75,15 @@ void EmitFrontQuad(std::vector<BlockVertex>& out,
                    float x1,
                    float y1,
                    float z,
-                   ColorRgb color) {
-    AppendQuad(out,
-               BlockVertex{x0, y0, z, color.r, color.g, color.b},
-               BlockVertex{x1, y0, z, color.r, color.g, color.b},
-               BlockVertex{x1, y1, z, color.r, color.g, color.b},
-               BlockVertex{x0, y1, z, color.r, color.g, color.b});
+                   const std::array<float, 4>& corner_shade,
+                   float alpha,
+                   UvRect uv) {
+    AppendQuad(
+        out,
+        BlockVertex{x0, y0, z, corner_shade[0], corner_shade[0], corner_shade[0], alpha, uv.u0, uv.v0},
+        BlockVertex{x1, y0, z, corner_shade[1], corner_shade[1], corner_shade[1], alpha, uv.u1, uv.v0},
+        BlockVertex{x1, y1, z, corner_shade[2], corner_shade[2], corner_shade[2], alpha, uv.u1, uv.v1},
+        BlockVertex{x0, y1, z, corner_shade[3], corner_shade[3], corner_shade[3], alpha, uv.u0, uv.v1});
 }
 
 void EmitTopQuad(std::vector<BlockVertex>& out,
@@ -54,12 +92,16 @@ void EmitTopQuad(std::vector<BlockVertex>& out,
                  float y,
                  float z0,
                  float z1,
-                 ColorRgb color) {
-    AppendQuad(out,
-               BlockVertex{x0, y, z1, color.r, color.g, color.b},
-               BlockVertex{x1, y, z1, color.r, color.g, color.b},
-               BlockVertex{x1, y, z0, color.r, color.g, color.b},
-               BlockVertex{x0, y, z0, color.r, color.g, color.b});
+                 float front_shade,
+                 float back_shade,
+                 float alpha,
+                 UvRect uv) {
+    AppendQuad(
+        out,
+        BlockVertex{x0, y, z1, front_shade, front_shade, front_shade, alpha, uv.u0, uv.v0},
+        BlockVertex{x1, y, z1, front_shade, front_shade, front_shade, alpha, uv.u1, uv.v0},
+        BlockVertex{x1, y, z0, back_shade, back_shade, back_shade, alpha, uv.u1, uv.v1},
+        BlockVertex{x0, y, z0, back_shade, back_shade, back_shade, alpha, uv.u0, uv.v1});
 }
 
 void EmitBottomQuad(std::vector<BlockVertex>& out,
@@ -68,12 +110,16 @@ void EmitBottomQuad(std::vector<BlockVertex>& out,
                     float y,
                     float z0,
                     float z1,
-                    ColorRgb color) {
-    AppendQuad(out,
-               BlockVertex{x0, y, z0, color.r, color.g, color.b},
-               BlockVertex{x1, y, z0, color.r, color.g, color.b},
-               BlockVertex{x1, y, z1, color.r, color.g, color.b},
-               BlockVertex{x0, y, z1, color.r, color.g, color.b});
+                    float front_shade,
+                    float back_shade,
+                    float alpha,
+                    UvRect uv) {
+    AppendQuad(
+        out,
+        BlockVertex{x0, y, z0, back_shade, back_shade, back_shade, alpha, uv.u0, uv.v0},
+        BlockVertex{x1, y, z0, back_shade, back_shade, back_shade, alpha, uv.u1, uv.v0},
+        BlockVertex{x1, y, z1, front_shade, front_shade, front_shade, alpha, uv.u1, uv.v1},
+        BlockVertex{x0, y, z1, front_shade, front_shade, front_shade, alpha, uv.u0, uv.v1});
 }
 
 void EmitRightQuad(std::vector<BlockVertex>& out,
@@ -82,12 +128,16 @@ void EmitRightQuad(std::vector<BlockVertex>& out,
                    float y1,
                    float z0,
                    float z1,
-                   ColorRgb color) {
-    AppendQuad(out,
-               BlockVertex{x, y0, z1, color.r, color.g, color.b},
-               BlockVertex{x, y0, z0, color.r, color.g, color.b},
-               BlockVertex{x, y1, z0, color.r, color.g, color.b},
-               BlockVertex{x, y1, z1, color.r, color.g, color.b});
+                   float front_shade,
+                   float back_shade,
+                   float alpha,
+                   UvRect uv) {
+    AppendQuad(
+        out,
+        BlockVertex{x, y0, z1, front_shade, front_shade, front_shade, alpha, uv.u0, uv.v0},
+        BlockVertex{x, y0, z0, back_shade, back_shade, back_shade, alpha, uv.u1, uv.v0},
+        BlockVertex{x, y1, z0, back_shade, back_shade, back_shade, alpha, uv.u1, uv.v1},
+        BlockVertex{x, y1, z1, front_shade, front_shade, front_shade, alpha, uv.u0, uv.v1});
 }
 
 void EmitLeftQuad(std::vector<BlockVertex>& out,
@@ -96,12 +146,31 @@ void EmitLeftQuad(std::vector<BlockVertex>& out,
                   float y1,
                   float z0,
                   float z1,
-                  ColorRgb color) {
-    AppendQuad(out,
-               BlockVertex{x, y0, z0, color.r, color.g, color.b},
-               BlockVertex{x, y0, z1, color.r, color.g, color.b},
-               BlockVertex{x, y1, z1, color.r, color.g, color.b},
-               BlockVertex{x, y1, z0, color.r, color.g, color.b});
+                  float front_shade,
+                  float back_shade,
+                  float alpha,
+                  UvRect uv) {
+    AppendQuad(
+        out,
+        BlockVertex{x, y0, z0, back_shade, back_shade, back_shade, alpha, uv.u0, uv.v0},
+        BlockVertex{x, y0, z1, front_shade, front_shade, front_shade, alpha, uv.u1, uv.v0},
+        BlockVertex{x, y1, z1, front_shade, front_shade, front_shade, alpha, uv.u1, uv.v1},
+        BlockVertex{x, y1, z0, back_shade, back_shade, back_shade, alpha, uv.u0, uv.v1});
+}
+
+float ComputeCornerAo(const World& world, int wx, int wy, int dx, int dy) noexcept {
+    const bool side_x = IsSolidOpaque(world.GetTile(wx + dx, wy).foreground);
+    const bool side_y = IsSolidOpaque(world.GetTile(wx, wy + dy).foreground);
+    const bool corner = IsSolidOpaque(world.GetTile(wx + dx, wy + dy).foreground);
+
+    const int occluders =
+        (side_x && side_y)
+            ? 3
+            : (static_cast<int>(side_x) + static_cast<int>(side_y) +
+               static_cast<int>(corner));
+
+    constexpr std::array<float, 4> kAoCurve = {{1.00F, 0.74F, 0.56F, 0.42F}};
+    return kAoCurve[static_cast<std::size_t>(occluders)];
 }
 
 }  // namespace
@@ -146,7 +215,7 @@ ChunkMeshData BuildChunkMesh(const World& world, int chunk_x, int chunk_y) {
 
     const int base_x = wrapped_cx * kChunkSize;
     const int base_y = chunk_y * kChunkSize;
-    mesh.vertices.reserve(kChunkSize * kChunkSize * 6);
+    mesh.opaque_vertices.reserve(kChunkSize * kChunkSize * 6);
 
     for (int local_y = 0; local_y < kChunkSize; ++local_y) {
         const int wy = base_y + local_y;
@@ -163,85 +232,136 @@ ChunkMeshData BuildChunkMesh(const World& world, int chunk_x, int chunk_y) {
                 constexpr float kFrontZ = 0.0F;
                 constexpr float kBackZ = -1.0F;
 
-                const ColorRgb top_base = GetBlockMapColor(tile.foreground);
-                const ColorRgb side_base = GetSideFaceColor(tile.foreground);
+                const AtlasTile front_tile =
+                    AtlasTileForSolidBlock(tile.foreground);
+                const AtlasTile top_tile =
+                    (tile.foreground == BlockType::kGrass)
+                        ? AtlasTile::kGrassTop
+                        : front_tile;
+                const AtlasTile bottom_tile =
+                    (tile.foreground == BlockType::kGrass)
+                        ? AtlasTile::kDirt
+                        : front_tile;
 
-                // Front (+Z) is always exposed toward the side-scrolling camera.
-                EmitFrontQuad(mesh.vertices, x0, y0, x1, y1, kFrontZ, side_base);
+                const UvRect front_uv = GetAtlasUv(front_tile);
+                const UvRect top_uv = GetAtlasUv(top_tile);
+                const UvRect bottom_uv = GetAtlasUv(bottom_tile);
+
+                const float front_shade =
+                    (tile.foreground == BlockType::kMagma) ? 1.00F : 0.95F;
+                EmitFrontQuad(
+                    mesh.opaque_vertices,
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                    kFrontZ,
+                    {{front_shade, front_shade, front_shade, front_shade}},
+                    1.0F,
+                    front_uv);
 
                 if (!IsSolidOpaque(world.GetTile(wx, wy + 1).foreground)) {
-                    EmitTopQuad(mesh.vertices,
+                    constexpr float kTopFront = 1.12F;
+                    EmitTopQuad(mesh.opaque_vertices,
                                 x0,
                                 x1,
                                 y1,
                                 kBackZ,
                                 kFrontZ,
-                                ScaleColor(top_base, 1.10F));
+                                std::min(1.0F, kTopFront),
+                                kTopFront * kDepthBackShade,
+                                1.0F,
+                                top_uv);
                 }
                 if (!IsSolidOpaque(world.GetTile(wx, wy - 1).foreground)) {
-                    EmitBottomQuad(mesh.vertices,
+                    constexpr float kBottomFront = 0.48F;
+                    EmitBottomQuad(mesh.opaque_vertices,
                                    x0,
                                    x1,
                                    y0,
                                    kBackZ,
                                    kFrontZ,
-                                   ScaleColor(side_base, 0.62F));
+                                   kBottomFront,
+                                   kBottomFront * kDepthBackShade,
+                                   1.0F,
+                                   bottom_uv);
                 }
                 if (!IsSolidOpaque(world.GetTile(wx + 1, wy).foreground)) {
-                    EmitRightQuad(mesh.vertices,
+                    constexpr float kRightFront = 0.68F;
+                    EmitRightQuad(mesh.opaque_vertices,
                                   x1,
                                   y0,
                                   y1,
                                   kBackZ,
                                   kFrontZ,
-                                  ScaleColor(side_base, 0.80F));
+                                  kRightFront,
+                                  kRightFront * kDepthBackShade,
+                                  1.0F,
+                                  front_uv);
                 }
                 if (!IsSolidOpaque(world.GetTile(wx - 1, wy).foreground)) {
-                    EmitLeftQuad(mesh.vertices,
+                    constexpr float kLeftFront = 0.78F;
+                    EmitLeftQuad(mesh.opaque_vertices,
                                  x0,
                                  y0,
                                  y1,
                                  kBackZ,
                                  kFrontZ,
-                                 ScaleColor(side_base, 0.88F));
+                                 kLeftFront,
+                                 kLeftFront * kDepthBackShade,
+                                 1.0F,
+                                 front_uv);
                 }
             } else {
                 if (tile.backwall != BlockType::kAir) {
-                    const float shade =
-                        (tile.backwall == BlockType::kMagma) ? 0.90F : 0.46F;
-                    EmitFrontQuad(mesh.vertices,
+                    const float base_shade =
+                        (tile.backwall == BlockType::kMagma) ? 0.92F : 0.58F;
+                    const std::array<float, 4> ao_shades = {{
+                        base_shade * ComputeCornerAo(world, wx, wy, -1, -1),
+                        base_shade * ComputeCornerAo(world, wx, wy, 1, -1),
+                        base_shade * ComputeCornerAo(world, wx, wy, 1, 1),
+                        base_shade * ComputeCornerAo(world, wx, wy, -1, 1),
+                    }};
+                    EmitFrontQuad(mesh.opaque_vertices,
                                   x0,
                                   y0,
                                   x1,
                                   y1,
                                   -1.0F,
-                                  ScaleColor(GetSideFaceColor(tile.backwall),
-                                             shade));
+                                  ao_shades,
+                                  1.0F,
+                                  GetAtlasUv(AtlasTileForBackwall(tile.backwall)));
                 }
                 if (IsFluid(tile.foreground)) {
-                    const ColorRgb water_color = GetBlockMapColor(BlockType::kWater);
-                    EmitFrontQuad(mesh.vertices,
+                    const UvRect water_uv = GetAtlasUv(AtlasTile::kWater);
+                    EmitFrontQuad(mesh.water_vertices,
                                   x0,
                                   y0,
                                   x1,
                                   y1,
-                                  -0.15F,
-                                  water_color);
+                                  -0.06F,
+                                  {{0.95F, 0.95F, 0.95F, 0.95F}},
+                                  0.46F,
+                                  water_uv);
                     const Tile above = world.GetTile(wx, wy + 1);
                     if (above.foreground == BlockType::kAir) {
-                        EmitTopQuad(mesh.vertices,
+                        EmitTopQuad(mesh.water_vertices,
                                     x0,
                                     x1,
                                     y1,
                                     -1.0F,
-                                    -0.15F,
-                                    ScaleColor(water_color, 1.18F));
+                                    -0.06F,
+                                    1.0F,
+                                    0.78F,
+                                    0.68F,
+                                    water_uv);
                     }
                 }
             }
         }
     }
 
+    (void)ScaleColor;
     return mesh;
 }
 

@@ -1,9 +1,8 @@
 #include "camera.hpp"
 
-#include "world.hpp"
-
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -19,6 +18,23 @@ int FloorDiv(int value, int divisor) noexcept {
         --quotient;
     }
     return quotient;
+}
+
+bool IntersectRayWithZPlane(const glm::vec3& origin,
+                            const glm::vec3& dir,
+                            float plane_z,
+                            float& out_x,
+                            float& out_y) noexcept {
+    if (std::abs(dir.z) < 1e-6F) {
+        return false;
+    }
+    const float t = (plane_z - origin.z) / dir.z;
+    if (t <= 0.0F) {
+        return false;
+    }
+    out_x = origin.x + t * dir.x;
+    out_y = origin.y + t * dir.y;
+    return true;
 }
 
 }  // namespace
@@ -119,11 +135,87 @@ VisibleChunkRange Camera::ComputeVisibleChunks(float aspect_ratio) const noexcep
     return VisibleChunkRange{min_cx, max_cx, min_cy, max_cy};
 }
 
+PickResult Camera::PickTile(const World& world,
+                            float ndc_x,
+                            float ndc_y,
+                            float aspect_ratio) const noexcept {
+    PickResult result;
+    const glm::mat4 inv_vp =
+        glm::inverse(ProjectionMatrix(aspect_ratio) * ViewMatrix());
+
+    const glm::vec4 near_clip(ndc_x, ndc_y, -1.0F, 1.0F);
+    const glm::vec4 far_clip(ndc_x, ndc_y, 1.0F, 1.0F);
+    glm::vec4 near_world = inv_vp * near_clip;
+    glm::vec4 far_world = inv_vp * far_clip;
+    if (std::abs(near_world.w) < 1e-6F || std::abs(far_world.w) < 1e-6F) {
+        return result;
+    }
+    near_world /= near_world.w;
+    far_world /= far_world.w;
+
+    const glm::vec3 origin(near_world);
+    const glm::vec3 dir = glm::normalize(glm::vec3(far_world - near_world));
+
+    float x0 = 0.0F;
+    float y0 = 0.0F;
+    if (!IntersectRayWithZPlane(origin, dir, 0.0F, x0, y0)) {
+        return result;
+    }
+
+    const int tx0 = static_cast<int>(std::floor(x0));
+    const int ty0 = static_cast<int>(std::floor(y0));
+    if (world.IsValidY(ty0) && IsSolidOpaque(world.GetTile(tx0, ty0).foreground)) {
+        result.valid = true;
+        result.unwrapped_x = tx0;
+        result.wrapped_x = world.WrapX(tx0);
+        result.y = ty0;
+        result.hit_foreground = true;
+        result.world_x = x0;
+        result.world_y = y0;
+        return result;
+    }
+
+    float x1 = 0.0F;
+    float y1 = 0.0F;
+    if (IntersectRayWithZPlane(origin, dir, -1.0F, x1, y1)) {
+        const int tx1 = static_cast<int>(std::floor(x1));
+        const int ty1 = static_cast<int>(std::floor(y1));
+        if (world.IsValidY(ty1)) {
+            const Tile tile1 = world.GetTile(tx1, ty1);
+            if (!IsSolidOpaque(tile1.foreground) &&
+                tile1.backwall != BlockType::kAir) {
+                result.valid = true;
+                result.unwrapped_x = tx1;
+                result.wrapped_x = world.WrapX(tx1);
+                result.y = ty1;
+                result.hit_foreground = false;
+                result.world_x = x1;
+                result.world_y = y1;
+                return result;
+            }
+        }
+    }
+
+    if (world.IsValidY(ty0)) {
+        result.valid = true;
+        result.unwrapped_x = tx0;
+        result.wrapped_x = world.WrapX(tx0);
+        result.y = ty0;
+        result.hit_foreground = false;
+        result.world_x = x0;
+        result.world_y = y0;
+    }
+    return result;
+}
+
 float Camera::WrapCenterX(float x) const noexcept {
     const float width = static_cast<float>(world_width_);
     float wrapped = std::fmod(x, width);
     if (wrapped < 0.0F) {
         wrapped += width;
+    }
+    if (wrapped >= width) {
+        wrapped -= width;
     }
     return wrapped;
 }

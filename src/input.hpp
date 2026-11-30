@@ -2,6 +2,7 @@
 #define BLOCKHEADS_SRC_INPUT_HPP_
 
 #include "camera.hpp"
+#include "worker.hpp"
 
 struct GLFWwindow;
 
@@ -10,21 +11,51 @@ namespace blockheads {
 class Input {
 public:
     void Attach(GLFWwindow* window) noexcept;
-    void UpdateCamera(Camera& camera, float dt) noexcept;
+    void Update(Camera& camera, float dt) noexcept;
+
+    bool CursorNdc(float& out_ndc_x, float& out_ndc_y) const noexcept;
+    bool ConsumeLeftClickNdc(float& out_ndc_x, float& out_ndc_y) noexcept;
     bool ConsumeRecenterRequest() noexcept;
+    bool ConsumeFollowToggle() noexcept;
+    bool ConsumeClearQueue() noexcept;
+    bool ConsumeSelectedItem(HeldItem& out_item) noexcept;
+    bool DidManualPan() const noexcept;
 
 private:
     static void ScrollCallback(GLFWwindow* window,
                                double x_offset,
                                double y_offset) noexcept;
 
+    bool WindowPixelToNdc(double px,
+                          double py,
+                          float& out_ndc_x,
+                          float& out_ndc_y) const noexcept;
+
     GLFWwindow* window_ = nullptr;
     double pending_scroll_y_ = 0.0;
-    bool dragging_ = false;
+
+    bool left_was_down_ = false;
+    bool left_dragging_ = false;
+    double left_press_x_ = 0.0;
+    double left_press_y_ = 0.0;
+    bool alt_dragging_ = false;
     double last_cursor_x_ = 0.0;
     double last_cursor_y_ = 0.0;
+
+    bool pending_left_click_ = false;
+    double click_x_ = 0.0;
+    double click_y_ = 0.0;
+
     bool recenter_key_was_down_ = false;
     bool recenter_requested_ = false;
+    bool follow_key_was_down_ = false;
+    bool follow_toggle_requested_ = false;
+    bool clear_key_was_down_ = false;
+    bool clear_queue_requested_ = false;
+
+    bool selected_item_pending_ = false;
+    HeldItem selected_item_ = HeldItem::kHand;
+    bool did_manual_pan_ = false;
 };
 
 }  // namespace blockheads

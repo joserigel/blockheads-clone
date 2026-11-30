@@ -79,6 +79,11 @@ struct WorldConfig {
     bool generate_terrain = true;
 };
 
+struct SpawnLocation {
+    int x = 0;
+    int y = 0;
+};
+
 class World {
 public:
     void Initialize(const WorldConfig& config = {});
@@ -105,6 +110,7 @@ public:
     void EnsureRegionGenerated(int min_cx, int max_cx, int min_cy, int max_cy);
 
     int SurfaceHeightAt(int x) const noexcept;
+    SpawnLocation FindDrySpawn() const noexcept;
     std::uint64_t Revision() const noexcept;
 
 private:

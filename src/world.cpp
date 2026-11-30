@@ -190,6 +190,55 @@ int World::SurfaceHeightAt(int x) const noexcept {
     return ComputeSurfaceHeight(config_, WrapX(x));
 }
 
+SpawnLocation World::FindDrySpawn() const noexcept {
+    if (config_.width <= 0 || config_.height < 4) {
+        return SpawnLocation{0, 0};
+    }
+
+    const int start_x = WrapX(config_.width / 8);
+    const int max_offset = config_.width / 2;
+
+    auto try_column = [&](int wx, bool require_grass, SpawnLocation& out) {
+        const int sy = SurfaceHeightAt(wx);
+        if (sy < config_.sea_level + (require_grass ? 2 : 0) ||
+            sy + 2 >= config_.height) {
+            return false;
+        }
+        const Tile surface = GetTile(wx, sy);
+        if (require_grass) {
+            if (surface.foreground != BlockType::kGrass) {
+                return false;
+            }
+        } else if (!IsSolidOpaque(surface.foreground)) {
+            return false;
+        }
+        if (GetTile(wx, sy + 1).foreground != BlockType::kAir ||
+            GetTile(wx, sy + 2).foreground != BlockType::kAir) {
+            return false;
+        }
+        out = SpawnLocation{wx, sy + 1};
+        return true;
+    };
+
+    SpawnLocation found{};
+    for (const bool require_grass : {true, false}) {
+        if (try_column(start_x, require_grass, found)) {
+            return found;
+        }
+        for (int offset = 1; offset <= max_offset; ++offset) {
+            if (try_column(WrapX(start_x + offset), require_grass, found)) {
+                return found;
+            }
+            if (try_column(WrapX(start_x - offset), require_grass, found)) {
+                return found;
+            }
+        }
+    }
+
+    return SpawnLocation{
+        0, std::clamp(SurfaceHeightAt(0) + 1, 0, config_.height - 2)};
+}
+
 std::uint64_t World::Revision() const noexcept {
     return world_revision_;
 }

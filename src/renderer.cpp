@@ -1,6 +1,7 @@
 #include "renderer.hpp"
 
 #include "chunk_mesh.hpp"
+#include "texture_atlas.hpp"
 
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
@@ -11,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -27,26 +29,33 @@ constexpr int kMaxMapTextureWidth = 4096;
 constexpr const char* kWorldVertexShaderSource = R"(
 #version 330 core
 layout (location = 0) in vec3 a_position;
-layout (location = 1) in vec3 a_color;
+layout (location = 1) in vec4 a_color;
+layout (location = 2) in vec2 a_uv;
 
 uniform mat4 u_mvp;
 
-out vec3 v_color;
+out vec4 v_color;
+out vec2 v_uv;
 
 void main() {
     gl_Position = u_mvp * vec4(a_position, 1.0);
     v_color = a_color;
+    v_uv = a_uv;
 }
 )";
 
 constexpr const char* kWorldFragmentShaderSource = R"(
 #version 330 core
-in vec3 v_color;
+in vec4 v_color;
+in vec2 v_uv;
+
+uniform sampler2D u_atlas;
 
 out vec4 frag_color;
 
 void main() {
-    frag_color = vec4(v_color, 1.0);
+    vec4 texel = texture(u_atlas, v_uv);
+    frag_color = texel * v_color;
 }
 )";
 
@@ -105,6 +114,240 @@ std::uint8_t ToByte(float value) noexcept {
     return static_cast<std::uint8_t>(std::clamp(value, 0.0F, 1.0F) * 255.0F);
 }
 
+float WrappedRenderX(float world_x, float camera_x, int world_width) noexcept {
+    if (world_width <= 0) {
+        return world_x;
+    }
+    const float w = static_cast<float>(world_width);
+    float delta = std::fmod(world_x - camera_x, w);
+    if (delta > w * 0.5F) {
+        delta -= w;
+    } else if (delta < -w * 0.5F) {
+        delta += w;
+    }
+    return camera_x + delta;
+}
+
+void ConfigureBlockVertexAttributes() noexcept {
+    constexpr GLsizei stride = static_cast<GLsizei>(sizeof(BlockVertex));
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, nullptr);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(
+        1,
+        4,
+        GL_FLOAT,
+        GL_FALSE,
+        stride,
+        reinterpret_cast<const void*>(offsetof(BlockVertex, r)));
+    glEnableVertexAttribArray(2);
+    glVertexAttribPointer(
+        2,
+        2,
+        GL_FLOAT,
+        GL_FALSE,
+        stride,
+        reinterpret_cast<const void*>(offsetof(BlockVertex, u)));
+}
+
+void UploadVertexBuffer(unsigned int& vao,
+                        unsigned int& vbo,
+                        int& out_count,
+                        const std::vector<BlockVertex>& vertices) noexcept {
+    out_count = static_cast<int>(vertices.size());
+    if (out_count <= 0) {
+        return;
+    }
+    if (vao == 0) {
+        glGenVertexArrays(1, &vao);
+    }
+    if (vbo == 0) {
+        glGenBuffers(1, &vbo);
+    }
+    glBindVertexArray(vao);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(GL_ARRAY_BUFFER,
+                 static_cast<GLsizeiptr>(vertices.size() * sizeof(BlockVertex)),
+                 vertices.data(),
+                 GL_STATIC_DRAW);
+    ConfigureBlockVertexAttributes();
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindVertexArray(0);
+}
+
+void AppendFrontQuad(std::vector<BlockVertex>& out,
+                     float x0,
+                     float y0,
+                     float x1,
+                     float y1,
+                     float z,
+                     ColorRgb color) {
+    const UvRect uv = GetAtlasUv(AtlasTile::kWhite);
+    const BlockVertex v0{x0, y0, z, color.r, color.g, color.b, 1.0F, uv.u0, uv.v0};
+    const BlockVertex v1{x1, y0, z, color.r, color.g, color.b, 1.0F, uv.u1, uv.v0};
+    const BlockVertex v2{x1, y1, z, color.r, color.g, color.b, 1.0F, uv.u1, uv.v1};
+    const BlockVertex v3{x0, y1, z, color.r, color.g, color.b, 1.0F, uv.u0, uv.v1};
+    out.push_back(v0);
+    out.push_back(v1);
+    out.push_back(v2);
+    out.push_back(v0);
+    out.push_back(v2);
+    out.push_back(v3);
+}
+
+void AppendBox25D(std::vector<BlockVertex>& out,
+                  float x0,
+                  float y0,
+                  float z0,
+                  float x1,
+                  float y1,
+                  float z1,
+                  ColorRgb color) {
+    const UvRect uv = GetAtlasUv(AtlasTile::kWhite);
+    // Front (+Z)
+    AppendFrontQuad(out, x0, y0, x1, y1, z1, color);
+    // Top (+Y)
+    const ColorRgb top{std::min(1.0F, color.r * 1.12F),
+                       std::min(1.0F, color.g * 1.12F),
+                       std::min(1.0F, color.b * 1.12F)};
+    out.push_back({x0, y1, z1, top.r, top.g, top.b, 1.0F, uv.u0, uv.v0});
+    out.push_back({x1, y1, z1, top.r, top.g, top.b, 1.0F, uv.u1, uv.v0});
+    out.push_back({x1, y1, z0, top.r, top.g, top.b, 1.0F, uv.u1, uv.v1});
+    out.push_back({x0, y1, z1, top.r, top.g, top.b, 1.0F, uv.u0, uv.v0});
+    out.push_back({x1, y1, z0, top.r, top.g, top.b, 1.0F, uv.u1, uv.v1});
+    out.push_back({x0, y1, z0, top.r, top.g, top.b, 1.0F, uv.u0, uv.v1});
+    // Right (+X)
+    const ColorRgb side{color.r * 0.78F, color.g * 0.78F, color.b * 0.78F};
+    out.push_back({x1, y0, z1, side.r, side.g, side.b, 1.0F, uv.u0, uv.v0});
+    out.push_back({x1, y0, z0, side.r, side.g, side.b, 1.0F, uv.u1, uv.v0});
+    out.push_back({x1, y1, z0, side.r, side.g, side.b, 1.0F, uv.u1, uv.v1});
+    out.push_back({x1, y0, z1, side.r, side.g, side.b, 1.0F, uv.u0, uv.v0});
+    out.push_back({x1, y1, z0, side.r, side.g, side.b, 1.0F, uv.u1, uv.v1});
+    out.push_back({x1, y1, z1, side.r, side.g, side.b, 1.0F, uv.u0, uv.v1});
+    // Left (-X)
+    out.push_back({x0, y0, z0, side.r, side.g, side.b, 1.0F, uv.u0, uv.v0});
+    out.push_back({x0, y0, z1, side.r, side.g, side.b, 1.0F, uv.u1, uv.v0});
+    out.push_back({x0, y1, z1, side.r, side.g, side.b, 1.0F, uv.u1, uv.v1});
+    out.push_back({x0, y0, z0, side.r, side.g, side.b, 1.0F, uv.u0, uv.v0});
+    out.push_back({x0, y1, z1, side.r, side.g, side.b, 1.0F, uv.u1, uv.v1});
+    out.push_back({x0, y1, z0, side.r, side.g, side.b, 1.0F, uv.u0, uv.v1});
+}
+
+void AppendTileOutline(std::vector<BlockVertex>& out,
+                       float tx,
+                       float ty,
+                       float z,
+                       float thickness,
+                       ColorRgb color) {
+    const float x0 = tx;
+    const float x1 = tx + 1.0F;
+    const float y0 = ty;
+    const float y1 = ty + 1.0F;
+    AppendFrontQuad(out, x0, y0, x1, y0 + thickness, z, color);
+    AppendFrontQuad(out, x0, y1 - thickness, x1, y1, z, color);
+    AppendFrontQuad(out, x0, y0 + thickness, x0 + thickness, y1 - thickness, z, color);
+    AppendFrontQuad(out, x1 - thickness, y0 + thickness, x1, y1 - thickness, z, color);
+}
+
+ColorRgb ToolMatchColor(ToolMatch match) noexcept {
+    switch (match) {
+        case ToolMatch::kOptimal:
+            return ColorRgb{0.20F, 0.92F, 0.32F};
+        case ToolMatch::kNeutral:
+            return ColorRgb{0.96F, 0.96F, 0.96F};
+        case ToolMatch::kWrong:
+            return ColorRgb{0.94F, 0.22F, 0.20F};
+    }
+    return ColorRgb{1.0F, 1.0F, 1.0F};
+}
+
+ColorRgb ActionQueueColor(ActionType type) noexcept {
+    switch (type) {
+        case ActionType::kMove:
+            return ColorRgb{0.24F, 0.85F, 0.96F};
+        case ActionType::kMineForeground:
+        case ActionType::kMineBackwall:
+            return ColorRgb{0.98F, 0.72F, 0.20F};
+        case ActionType::kPlaceForeground:
+            return ColorRgb{0.42F, 0.95F, 0.45F};
+    }
+    return ColorRgb{1.0F, 1.0F, 1.0F};
+}
+
+ColorRgb HeldToolTint(HeldItem item) noexcept {
+    switch (item) {
+        case HeldItem::kHand:
+            return ColorRgb{0.92F, 0.75F, 0.58F};
+        case HeldItem::kFlintPickaxe:
+            return ColorRgb{0.62F, 0.65F, 0.70F};
+        case HeldItem::kFlintSpade:
+            return ColorRgb{0.76F, 0.64F, 0.46F};
+        case HeldItem::kPlaceDirt:
+            return ColorRgb{0.55F, 0.37F, 0.22F};
+        case HeldItem::kPlaceStone:
+            return ColorRgb{0.49F, 0.51F, 0.54F};
+    }
+    return ColorRgb{0.9F, 0.9F, 0.9F};
+}
+
+void AppendWorkerMesh(std::vector<BlockVertex>& out,
+                      float center_x,
+                      float feet_y,
+                      const Worker& worker) {
+    const float swing =
+        (worker.IsMoving() || worker.IsWorking())
+            ? std::sin(worker.AnimTime() * 10.0F) * 0.14F
+            : 0.0F;
+    const float facing = static_cast<float>(worker.FacingDir());
+    const float z0 = -0.64F;
+    const float z1 = -0.18F;
+
+    const ColorRgb pants{0.26F, 0.32F, 0.46F};
+    AppendBox25D(out, center_x - 0.20F + swing * 0.5F, feet_y, z0 + 0.06F,
+                 center_x - 0.02F + swing * 0.5F, feet_y + 0.62F, z1 - 0.06F, pants);
+    AppendBox25D(out, center_x + 0.02F - swing * 0.5F, feet_y, z0 + 0.06F,
+                 center_x + 0.20F - swing * 0.5F, feet_y + 0.62F, z1 - 0.06F, pants);
+
+    const ColorRgb tunic{0.18F, 0.46F, 0.80F};
+    AppendBox25D(out, center_x - 0.24F, feet_y + 0.62F, z0,
+                 center_x + 0.24F, feet_y + 1.35F, z1, tunic);
+
+    const ColorRgb skin{0.92F, 0.75F, 0.58F};
+    const ColorRgb hair{0.27F, 0.18F, 0.12F};
+    AppendBox25D(out, center_x - 0.26F, feet_y + 1.35F, z0 - 0.02F,
+                 center_x + 0.26F, feet_y + 1.80F, z1 + 0.02F, skin);
+    AppendBox25D(out, center_x - 0.27F, feet_y + 1.76F, z0 - 0.03F,
+                 center_x + 0.27F, feet_y + 1.94F, z1 + 0.03F, hair);
+
+    const float eye_x = center_x + facing * 0.10F;
+    AppendFrontQuad(out, eye_x - 0.03F, feet_y + 1.56F,
+                    eye_x + 0.03F, feet_y + 1.63F, z1 + 0.02F,
+                    ColorRgb{0.10F, 0.10F, 0.12F});
+
+    const float arm_y = feet_y + 0.80F + std::abs(swing) * 0.6F;
+    const float arm_x = center_x + facing * 0.26F;
+    AppendBox25D(out, arm_x - 0.08F, arm_y, z0 + 0.08F,
+                 arm_x + 0.08F, arm_y + 0.45F, z1 + 0.04F, skin);
+    if (worker.ActiveItem() != HeldItem::kHand) {
+        const ColorRgb tool_color = HeldToolTint(worker.ActiveItem());
+        AppendBox25D(out, arm_x + facing * 0.06F - 0.10F, arm_y - 0.05F, z0 + 0.12F,
+                     arm_x + facing * 0.06F + 0.10F, arm_y + 0.22F, z1 + 0.08F,
+                     tool_color);
+    }
+
+    if (worker.ShowGearIndicator() || worker.IsWorking()) {
+        const float gy = feet_y + 2.24F;
+        const float angle = static_cast<float>(glfwGetTime()) * 6.0F;
+        const float c = std::cos(angle) * 0.14F;
+        const float s = std::sin(angle) * 0.14F;
+        const ColorRgb gear{0.98F, 0.85F, 0.24F};
+        AppendFrontQuad(out, center_x + c - 0.06F, gy + s - 0.06F,
+                        center_x + c + 0.06F, gy + s + 0.06F, -0.10F, gear);
+        AppendFrontQuad(out, center_x - c - 0.06F, gy - s - 0.06F,
+                        center_x - c + 0.06F, gy - s + 0.06F, -0.10F, gear);
+    }
+}
+
 }  // namespace
 
 Renderer::~Renderer() {
@@ -160,7 +403,6 @@ bool Renderer::Initialize() noexcept {
         glfw_initialized_ = false;
         return false;
     }
-    // Clear any benign GL_INVALID_ENUM emitted by GLEW on core profile contexts.
     glGetError();
 
     if (!InitializeWorldPipeline() || !InitializeMapPipeline()) {
@@ -183,7 +425,10 @@ void Renderer::PollEvents() const noexcept {
     glfwPollEvents();
 }
 
-void Renderer::DrawFrame(const World& world, const Camera& camera) noexcept {
+void Renderer::DrawFrame(const World& world,
+                         const Camera& camera,
+                         const Worker& worker,
+                         const RenderOverlayState& overlay) noexcept {
     int framebuffer_width = 0;
     int framebuffer_height = 0;
     glfwGetFramebufferSize(window_, &framebuffer_width, &framebuffer_height);
@@ -198,12 +443,22 @@ void Renderer::DrawFrame(const World& world, const Camera& camera) noexcept {
     const float aspect =
         static_cast<float>(framebuffer_width) / static_cast<float>(framebuffer_height);
     if (camera.IsMapView()) {
-        RenderMapView(world, camera, aspect);
+        RenderMapView(world, camera, worker, aspect);
     } else {
-        RenderWorldChunks(world, camera, aspect);
+        const VisibleChunkRange visible = camera.ComputeVisibleChunks(aspect);
+        EnsureVisibleChunksUploaded(world, visible);
+        RenderOpaqueWorldChunks(world, camera, visible, aspect);
+        RenderEntitiesAndOverlays(world, camera, worker, overlay, aspect);
+        RenderWaterWorldChunks(world, camera, visible, aspect);
     }
 
     glfwSwapBuffers(window_);
+}
+
+void Renderer::SetWindowTitle(const char* title) noexcept {
+    if (window_ != nullptr && title != nullptr) {
+        glfwSetWindowTitle(window_, title);
+    }
 }
 
 GLFWwindow* Renderer::Window() const noexcept {
@@ -211,8 +466,43 @@ GLFWwindow* Renderer::Window() const noexcept {
 }
 
 bool Renderer::InitializeWorldPipeline() noexcept {
-    return world_shader_.Compile(kWorldVertexShaderSource,
-                                 kWorldFragmentShaderSource);
+    if (!world_shader_.Compile(kWorldVertexShaderSource,
+                               kWorldFragmentShaderSource)) {
+        return false;
+    }
+
+    glGenTextures(1, &atlas_texture_);
+    glGenVertexArrays(1, &overlay_vao_);
+    glGenBuffers(1, &overlay_vbo_);
+    if (atlas_texture_ == 0 || overlay_vao_ == 0 || overlay_vbo_ == 0) {
+        std::cerr << "Failed to allocate OpenGL resources for world rendering.\n";
+        return false;
+    }
+
+    const TextureAtlasData atlas = BuildProceduralTextureAtlas();
+    glBindTexture(GL_TEXTURE_2D, atlas_texture_);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D,
+                 0,
+                 GL_RGBA8,
+                 atlas.width,
+                 atlas.height,
+                 0,
+                 GL_RGBA,
+                 GL_UNSIGNED_BYTE,
+                 atlas.rgba.data());
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    glBindVertexArray(overlay_vao_);
+    glBindBuffer(GL_ARRAY_BUFFER, overlay_vbo_);
+    ConfigureBlockVertexAttributes();
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindVertexArray(0);
+    return true;
 }
 
 bool Renderer::InitializeMapPipeline() noexcept {
@@ -258,20 +548,9 @@ bool Renderer::InitializeMapPipeline() noexcept {
     return true;
 }
 
-void Renderer::RenderWorldChunks(const World& world,
-                                 const Camera& camera,
-                                 float aspect_ratio) noexcept {
-    glEnable(GL_DEPTH_TEST);
-    glEnable(GL_CULL_FACE);
-    glCullFace(GL_BACK);
-    glFrontFace(GL_CCW);
-
-    const glm::mat4 vp =
-        camera.ProjectionMatrix(aspect_ratio) * camera.ViewMatrix();
-    const VisibleChunkRange visible = camera.ComputeVisibleChunks(aspect_ratio);
-
-    world_shader_.Use();
-
+void Renderer::EnsureVisibleChunksUploaded(
+    const World& world,
+    const VisibleChunkRange& visible) noexcept {
     for (int cy = visible.min_cy; cy <= visible.max_cy; ++cy) {
         for (int cx = visible.min_cx; cx <= visible.max_cx; ++cx) {
             const int wrapped_cx = world.WrapChunkX(cx);
@@ -279,46 +558,50 @@ void Renderer::RenderWorldChunks(const World& world,
             if (chunk == nullptr) {
                 continue;
             }
-
             const std::uint64_t key = PackChunkKey(wrapped_cx, cy);
             GpuChunkMesh& gpu = chunk_meshes_[key];
             if (gpu.revision != chunk->revision) {
                 const ChunkMeshData mesh = BuildChunkMesh(world, wrapped_cx, cy);
-                gpu.vertex_count = static_cast<int>(mesh.vertices.size());
                 gpu.revision = chunk->revision;
-
-                if (gpu.vertex_count > 0) {
-                    if (gpu.vao == 0) {
-                        glGenVertexArrays(1, &gpu.vao);
-                    }
-                    if (gpu.vbo == 0) {
-                        glGenBuffers(1, &gpu.vbo);
-                    }
-                    glBindVertexArray(gpu.vao);
-                    glBindBuffer(GL_ARRAY_BUFFER, gpu.vbo);
-                    glBufferData(
-                        GL_ARRAY_BUFFER,
-                        static_cast<GLsizeiptr>(mesh.vertices.size() * sizeof(BlockVertex)),
-                        mesh.vertices.data(),
-                        GL_STATIC_DRAW);
-
-                    constexpr GLsizei stride = static_cast<GLsizei>(sizeof(BlockVertex));
-                    glEnableVertexAttribArray(0);
-                    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, nullptr);
-                    glEnableVertexAttribArray(1);
-                    glVertexAttribPointer(
-                        1,
-                        3,
-                        GL_FLOAT,
-                        GL_FALSE,
-                        stride,
-                        reinterpret_cast<const void*>(offsetof(BlockVertex, r)));
-                    glBindBuffer(GL_ARRAY_BUFFER, 0);
-                    glBindVertexArray(0);
-                }
+                UploadVertexBuffer(gpu.opaque_vao,
+                                   gpu.opaque_vbo,
+                                   gpu.opaque_vertex_count,
+                                   mesh.opaque_vertices);
+                UploadVertexBuffer(gpu.water_vao,
+                                   gpu.water_vbo,
+                                   gpu.water_vertex_count,
+                                   mesh.water_vertices);
             }
+        }
+    }
+}
 
-            if (gpu.vertex_count == 0 || gpu.vao == 0) {
+void Renderer::RenderOpaqueWorldChunks(const World& world,
+                                       const Camera& camera,
+                                       const VisibleChunkRange& visible,
+                                       float aspect_ratio) noexcept {
+    glEnable(GL_DEPTH_TEST);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+    glEnable(GL_CULL_FACE);
+    glCullFace(GL_BACK);
+    glFrontFace(GL_CCW);
+
+    const glm::mat4 vp =
+        camera.ProjectionMatrix(aspect_ratio) * camera.ViewMatrix();
+
+    world_shader_.Use();
+    world_shader_.SetInt("u_atlas", 0);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, atlas_texture_);
+
+    for (int cy = visible.min_cy; cy <= visible.max_cy; ++cy) {
+        for (int cx = visible.min_cx; cx <= visible.max_cx; ++cx) {
+            const int wrapped_cx = world.WrapChunkX(cx);
+            const auto it = chunk_meshes_.find(PackChunkKey(wrapped_cx, cy));
+            if (it == chunk_meshes_.end() ||
+                it->second.opaque_vertex_count == 0 ||
+                it->second.opaque_vao == 0) {
                 continue;
             }
 
@@ -328,21 +611,144 @@ void Renderer::RenderWorldChunks(const World& world,
                 glm::mat4(1.0F), glm::vec3(wrap_shift_x, 0.0F, 0.0F));
             world_shader_.SetMat4("u_mvp", vp * model);
 
-            glBindVertexArray(gpu.vao);
-            glDrawArrays(GL_TRIANGLES, 0, gpu.vertex_count);
+            glBindVertexArray(it->second.opaque_vao);
+            glDrawArrays(GL_TRIANGLES, 0, it->second.opaque_vertex_count);
         }
     }
 
     glBindVertexArray(0);
 }
 
+void Renderer::RenderWaterWorldChunks(const World& world,
+                                      const Camera& camera,
+                                      const VisibleChunkRange& visible,
+                                      float aspect_ratio) noexcept {
+    glEnable(GL_DEPTH_TEST);
+    glDepthMask(GL_FALSE);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDisable(GL_CULL_FACE);
+
+    const glm::mat4 vp =
+        camera.ProjectionMatrix(aspect_ratio) * camera.ViewMatrix();
+
+    world_shader_.Use();
+    world_shader_.SetInt("u_atlas", 0);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, atlas_texture_);
+
+    for (int cy = visible.min_cy; cy <= visible.max_cy; ++cy) {
+        for (int cx = visible.min_cx; cx <= visible.max_cx; ++cx) {
+            const int wrapped_cx = world.WrapChunkX(cx);
+            const auto it = chunk_meshes_.find(PackChunkKey(wrapped_cx, cy));
+            if (it == chunk_meshes_.end() ||
+                it->second.water_vertex_count == 0 ||
+                it->second.water_vao == 0) {
+                continue;
+            }
+
+            const float wrap_shift_x =
+                static_cast<float>((cx - wrapped_cx) * kChunkSize);
+            const glm::mat4 model = glm::translate(
+                glm::mat4(1.0F), glm::vec3(wrap_shift_x, 0.0F, 0.0F));
+            world_shader_.SetMat4("u_mvp", vp * model);
+
+            glBindVertexArray(it->second.water_vao);
+            glDrawArrays(GL_TRIANGLES, 0, it->second.water_vertex_count);
+        }
+    }
+
+    glBindVertexArray(0);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+}
+
+void Renderer::RenderEntitiesAndOverlays(const World& world,
+                                         const Camera& camera,
+                                         const Worker& worker,
+                                         const RenderOverlayState& overlay,
+                                         float aspect_ratio) noexcept {
+    std::vector<BlockVertex> vertices;
+    vertices.reserve(512);
+
+    if (worker.IsInitialized()) {
+        const float worker_x =
+            WrappedRenderX(worker.PosX(), camera.CenterX(), world.Width());
+        AppendWorkerMesh(vertices, worker_x, worker.PosY(), worker);
+    }
+
+    const auto& queue = worker.Queue();
+    for (std::size_t i = 0; i < queue.size(); ++i) {
+        const QueuedAction& action = queue[i];
+        const float rx = WrappedRenderX(static_cast<float>(action.x) + 0.5F,
+                                        camera.CenterX(),
+                                        world.Width()) -
+                         0.5F;
+        const float ry = static_cast<float>(action.y);
+        const float z =
+            (action.type == ActionType::kMineBackwall) ? -0.97F : 0.02F;
+        AppendTileOutline(
+            vertices, rx, ry, z, 0.07F, ActionQueueColor(action.type));
+
+        if (i == 0 && worker.ActionProgress() > 0.0F) {
+            const float progress = worker.ActionProgress();
+            AppendFrontQuad(vertices,
+                            rx + 0.08F,
+                            ry + 1.08F,
+                            rx + 0.92F,
+                            ry + 1.22F,
+                            0.04F,
+                            ColorRgb{0.12F, 0.12F, 0.14F});
+            AppendFrontQuad(vertices,
+                            rx + 0.10F,
+                            ry + 1.10F,
+                            rx + 0.10F + 0.80F * progress,
+                            ry + 1.20F,
+                            0.05F,
+                            ColorRgb{0.98F, 0.82F, 0.22F});
+        }
+    }
+
+    if (overlay.show_hover && overlay.hovered_tile.valid) {
+        const float hx = static_cast<float>(overlay.hovered_tile.unwrapped_x);
+        const float hy = static_cast<float>(overlay.hovered_tile.y);
+        const float hz = overlay.hovered_tile.hit_foreground ? 0.03F : -0.96F;
+        AppendTileOutline(
+            vertices, hx, hy, hz, 0.08F, ToolMatchColor(overlay.hover_match));
+    }
+
+    if (vertices.empty()) {
+        return;
+    }
+
+    const glm::mat4 vp =
+        camera.ProjectionMatrix(aspect_ratio) * camera.ViewMatrix();
+    world_shader_.Use();
+    world_shader_.SetInt("u_atlas", 0);
+    world_shader_.SetMat4("u_mvp", vp);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, atlas_texture_);
+
+    glBindVertexArray(overlay_vao_);
+    glBindBuffer(GL_ARRAY_BUFFER, overlay_vbo_);
+    glBufferData(GL_ARRAY_BUFFER,
+                 static_cast<GLsizeiptr>(vertices.size() * sizeof(BlockVertex)),
+                 vertices.data(),
+                 GL_DYNAMIC_DRAW);
+    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindVertexArray(0);
+}
+
 void Renderer::RenderMapView(const World& world,
                              const Camera& camera,
+                             const Worker& worker,
                              float aspect_ratio) noexcept {
     EnsureMapTexture(world);
 
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
+    glDisable(GL_BLEND);
 
     const float visible_h = camera.VisibleHeight();
     const float visible_w = visible_h * std::max(0.1F, aspect_ratio);
@@ -364,6 +770,43 @@ void Renderer::RenderMapView(const World& world,
     glDrawArrays(GL_TRIANGLES, 0, 6);
     glBindVertexArray(0);
     glBindTexture(GL_TEXTURE_2D, 0);
+
+    if (worker.IsInitialized()) {
+        const float marker_x =
+            WrappedRenderX(worker.PosX(), camera.CenterX(), world.Width());
+        const float marker_y = worker.PosY() + 1.0F;
+        const float half = std::max(3.0F, visible_h * 0.012F);
+        std::vector<BlockVertex> marker_verts;
+        AppendFrontQuad(marker_verts,
+                        marker_x - half,
+                        marker_y - half,
+                        marker_x + half,
+                        marker_y + half,
+                        0.0F,
+                        ColorRgb{0.98F, 0.25F, 0.22F});
+        const glm::mat4 ortho = glm::ortho(camera.CenterX() - visible_w * 0.5F,
+                                           camera.CenterX() + visible_w * 0.5F,
+                                           camera.CenterY() - visible_h * 0.5F,
+                                           camera.CenterY() + visible_h * 0.5F,
+                                           -1.0F,
+                                           1.0F);
+        world_shader_.Use();
+        world_shader_.SetInt("u_atlas", 0);
+        world_shader_.SetMat4("u_mvp", ortho);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, atlas_texture_);
+
+        glBindVertexArray(overlay_vao_);
+        glBindBuffer(GL_ARRAY_BUFFER, overlay_vbo_);
+        glBufferData(
+            GL_ARRAY_BUFFER,
+            static_cast<GLsizeiptr>(marker_verts.size() * sizeof(BlockVertex)),
+            marker_verts.data(),
+            GL_DYNAMIC_DRAW);
+        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(marker_verts.size()));
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        glBindVertexArray(0);
+    }
 }
 
 void Renderer::EnsureMapTexture(const World& world) noexcept {
@@ -432,15 +875,33 @@ void Renderer::EnsureMapTexture(const World& world) noexcept {
 
 void Renderer::CleanupGraphicsResources() noexcept {
     for (auto& [key, gpu] : chunk_meshes_) {
-        if (gpu.vbo != 0) {
-            glDeleteBuffers(1, &gpu.vbo);
+        if (gpu.opaque_vbo != 0) {
+            glDeleteBuffers(1, &gpu.opaque_vbo);
         }
-        if (gpu.vao != 0) {
-            glDeleteVertexArrays(1, &gpu.vao);
+        if (gpu.opaque_vao != 0) {
+            glDeleteVertexArrays(1, &gpu.opaque_vao);
+        }
+        if (gpu.water_vbo != 0) {
+            glDeleteBuffers(1, &gpu.water_vbo);
+        }
+        if (gpu.water_vao != 0) {
+            glDeleteVertexArrays(1, &gpu.water_vao);
         }
     }
     chunk_meshes_.clear();
 
+    if (atlas_texture_ != 0) {
+        glDeleteTextures(1, &atlas_texture_);
+        atlas_texture_ = 0;
+    }
+    if (overlay_vbo_ != 0) {
+        glDeleteBuffers(1, &overlay_vbo_);
+        overlay_vbo_ = 0;
+    }
+    if (overlay_vao_ != 0) {
+        glDeleteVertexArrays(1, &overlay_vao_);
+        overlay_vao_ = 0;
+    }
     if (map_texture_ != 0) {
         glDeleteTextures(1, &map_texture_);
         map_texture_ = 0;
