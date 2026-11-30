@@ -44,13 +44,13 @@ assets/                 # Textures/atlases, shaders, fonts, 3D models (Assimp), 
 * **Pathfinding:** Grid A* with cylindrical wrap-around, 1-block auto-stepping, and bare-backwall vertical climbing.
 * **Visuals:** Animated Blockhead placeholder mesh/model and in-world queued action overlays.
 
-### Phase 3 — Backwall Rules, Lighting & Day/Night Cycle *(Next)*
+### Phase 3 — Backwall Rules, Lighting & Day/Night Cycle *(Done)*
 * **Backwall Rules:** Auto-generating backwalls on solid placement (~8–10 blocks downward, blocked by Reinforced Platforms) and enforcing the **2-exposed-sides** backwall removal rule.
 * **Lighting Engine:** Chunk-aware light propagation supporting celestial ambient, **4–5 block solid-earth penetration**, glass/paint light transmission, and emissive/torch radii (Torch ~9, Oil Lantern ~20, Steel Lights ~24, Ice Torch).
 * **Exploration Fog-of-War:** Unvisited chunks remain blackened on the map until explored; dug caves fall dark without local lights.
 * **Time & Sky:** 20-minute day/night cycle, sun/8-phase moon/stars, latitude-based celestial arcs, and parallax clouds.
 
-### Phase 4 — Core Survival & Early Crafting Loop
+### Phase 4 — Core Survival & Early Crafting Loop *(Next)*
 * **Inventory & Equipment:** 7-slot hotbar + 1 active hand slot (99 stack), expandable **Baskets** (4 sub-slots each, max 28), and 4 body wearable slots.
 * **Survival Simulation:** 5 core bars (Health, Happiness speed scaling, Hunger, Energy with Golden buffer, Environment), conditional Air bar, and Death Bar → item drop → Portal regeneration.
 * **Early Tech Tree:** Spawn **Portal** (starter Workbench warp), **Workbench Lv 1–2**, **Campfire**, **Tool Bench**, **Woodwork Bench**, **Craft Bench**, **Kiln**, **Furnace**, Wooden/Soft Beds, and universal **20× sleep/meditation fast-forward**.

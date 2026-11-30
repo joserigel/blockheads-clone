@@ -1,12 +1,14 @@
 #include "renderer.hpp"
 
 #include "chunk_mesh.hpp"
+#include "lighting.hpp"
 #include "texture_atlas.hpp"
 
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/mat4x4.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -31,16 +33,19 @@ constexpr const char* kWorldVertexShaderSource = R"(
 layout (location = 0) in vec3 a_position;
 layout (location = 1) in vec4 a_color;
 layout (location = 2) in vec2 a_uv;
+layout (location = 3) in vec2 a_light;
 
 uniform mat4 u_mvp;
 
 out vec4 v_color;
 out vec2 v_uv;
+out vec2 v_light;
 
 void main() {
     gl_Position = u_mvp * vec4(a_position, 1.0);
     v_color = a_color;
     v_uv = a_uv;
+    v_light = a_light;
 }
 )";
 
@@ -48,18 +53,29 @@ constexpr const char* kWorldFragmentShaderSource = R"(
 #version 330 core
 in vec4 v_color;
 in vec2 v_uv;
+in vec2 v_light;
 
 uniform sampler2D u_atlas;
+uniform vec3 u_sky_light;
+uniform vec3 u_block_light;
 
 out vec4 frag_color;
 
 void main() {
     vec4 texel = texture(u_atlas, v_uv);
-    frag_color = texel * v_color;
+    vec4 base = texel * v_color;
+    if (base.a < 0.01) {
+        discard;
+    }
+    vec3 lit = vec3(1.0);
+    if (v_light.x >= 0.0) {
+        lit = max(u_sky_light * v_light.x, u_block_light * v_light.y);
+    }
+    frag_color = vec4(base.rgb * lit, base.a);
 }
 )";
 
-constexpr const char* kMapVertexShaderSource = R"(
+constexpr const char* kFullscreenVertexShaderSource = R"(
 #version 330 core
 layout (location = 0) in vec2 a_pos;
 layout (location = 1) in vec2 a_uv;
@@ -69,6 +85,89 @@ out vec2 v_uv;
 void main() {
     gl_Position = vec4(a_pos, 0.0, 1.0);
     v_uv = a_uv;
+}
+)";
+
+constexpr const char* kSkyFragmentShaderSource = R"(
+#version 330 core
+in vec2 v_uv;
+
+uniform vec3 u_sky_top;
+uniform vec3 u_sky_horizon;
+uniform vec2 u_sun_pos;
+uniform vec2 u_moon_pos;
+uniform float u_star_vis;
+uniform float u_aspect;
+uniform float u_cam_x;
+uniform float u_altitude_space;
+uniform int u_moon_phase;
+
+out vec4 frag_color;
+
+float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+
+void main() {
+    vec3 space_color = vec3(0.02, 0.04, 0.10);
+    vec3 top = mix(u_sky_top, space_color, u_altitude_space);
+    vec3 horizon = mix(u_sky_horizon, space_color * 1.4, u_altitude_space);
+    vec3 col = mix(horizon, top, clamp(v_uv.y, 0.0, 1.0));
+
+    vec2 p = v_uv * 2.0 - 1.0;
+    vec2 p_aspect = vec2(p.x * u_aspect, p.y);
+
+    // Subtle procedural pixel stars.
+    float star_mix = max(u_star_vis, u_altitude_space);
+    if (star_mix > 0.02) {
+        vec2 cell = floor(vec2(p.x * 110.0 + u_cam_x * 0.08, p.y * 82.0));
+        float h = hash21(cell);
+        if (h > 0.992) {
+            float twinkle = 0.65 + 0.35 * sin(h * 120.0 + u_cam_x * 0.05);
+            col += vec3(0.85, 0.90, 1.0) * star_mix * twinkle * 0.85;
+        }
+    }
+
+    // Parallax cloud bands when in atmosphere.
+    if (u_altitude_space < 0.85 && v_uv.y > 0.35) {
+        vec2 cgrid = floor(vec2((v_uv.x * 8.0 + u_cam_x * 0.0025), v_uv.y * 10.0));
+        float ch = hash21(cgrid);
+        if (ch > 0.78) {
+            float cloud_bright = mix(0.14, 0.92, 1.0 - u_star_vis);
+            col = mix(col, vec3(cloud_bright), (1.0 - u_altitude_space) * 0.22);
+        }
+    }
+
+    // Sun disc + warm glow.
+    vec2 sun_delta = p_aspect - vec2(u_sun_pos.x * u_aspect, u_sun_pos.y);
+    float sun_dist = max(abs(sun_delta.x), abs(sun_delta.y));
+    float sun_glow = exp(-length(sun_delta) * 5.0);
+    if (u_sun_pos.y > -0.25) {
+        col += vec3(0.95, 0.78, 0.36) * sun_glow * 0.32;
+        if (sun_dist < 0.055) {
+            col = vec3(1.0, 0.95, 0.72);
+        }
+    }
+
+    // Stepped square-pixel Moon halo + 8-phase disc.
+    vec2 moon_delta = p_aspect - vec2(u_moon_pos.x * u_aspect, u_moon_pos.y);
+    vec2 snapped_moon = floor(moon_delta * 16.0 + 0.5) / 16.0;
+    float moon_halo = exp(-length(snapped_moon) * 3.8);
+    if (u_moon_pos.y > -0.25) {
+        col += vec3(0.24, 0.38, 0.64) * moon_halo * 0.42;
+        float box_dist = max(abs(moon_delta.x), abs(moon_delta.y));
+        if (box_dist < 0.048) {
+            float phase_x = moon_delta.x / 0.048;
+            float phase_shift = (float(u_moon_phase) - 3.5) / 3.5;
+            bool lit = (u_moon_phase == 0) ? (abs(phase_x) < 0.99)
+                                           : (phase_x > phase_shift * 0.65 - 0.55);
+            col = lit ? vec3(0.84, 0.90, 1.0) : vec3(0.18, 0.24, 0.36);
+        }
+    }
+
+    frag_color = vec4(col, 1.0);
 }
 )";
 
@@ -148,6 +247,14 @@ void ConfigureBlockVertexAttributes() noexcept {
         GL_FALSE,
         stride,
         reinterpret_cast<const void*>(offsetof(BlockVertex, u)));
+    glEnableVertexAttribArray(3);
+    glVertexAttribPointer(
+        3,
+        2,
+        GL_FLOAT,
+        GL_FALSE,
+        stride,
+        reinterpret_cast<const void*>(offsetof(BlockVertex, sky_light)));
 }
 
 void UploadVertexBuffer(unsigned int& vao,
@@ -181,12 +288,18 @@ void AppendFrontQuad(std::vector<BlockVertex>& out,
                      float x1,
                      float y1,
                      float z,
-                     ColorRgb color) {
+                     ColorRgb color,
+                     float sky_light = -1.0F,
+                     float block_light = 0.0F) {
     const UvRect uv = GetAtlasUv(AtlasTile::kWhite);
-    const BlockVertex v0{x0, y0, z, color.r, color.g, color.b, 1.0F, uv.u0, uv.v0};
-    const BlockVertex v1{x1, y0, z, color.r, color.g, color.b, 1.0F, uv.u1, uv.v0};
-    const BlockVertex v2{x1, y1, z, color.r, color.g, color.b, 1.0F, uv.u1, uv.v1};
-    const BlockVertex v3{x0, y1, z, color.r, color.g, color.b, 1.0F, uv.u0, uv.v1};
+    const BlockVertex v0{x0, y0, z, color.r, color.g, color.b, 1.0F,
+                         uv.u0, uv.v0, sky_light, block_light};
+    const BlockVertex v1{x1, y0, z, color.r, color.g, color.b, 1.0F,
+                         uv.u1, uv.v0, sky_light, block_light};
+    const BlockVertex v2{x1, y1, z, color.r, color.g, color.b, 1.0F,
+                         uv.u1, uv.v1, sky_light, block_light};
+    const BlockVertex v3{x0, y1, z, color.r, color.g, color.b, 1.0F,
+                         uv.u0, uv.v1, sky_light, block_light};
     out.push_back(v0);
     out.push_back(v1);
     out.push_back(v2);
@@ -202,35 +315,36 @@ void AppendBox25D(std::vector<BlockVertex>& out,
                   float x1,
                   float y1,
                   float z1,
-                  ColorRgb color) {
+                  ColorRgb color,
+                  float sky_light,
+                  float block_light) {
     const UvRect uv = GetAtlasUv(AtlasTile::kWhite);
-    // Front (+Z)
-    AppendFrontQuad(out, x0, y0, x1, y1, z1, color);
-    // Top (+Y)
+    AppendFrontQuad(out, x0, y0, x1, y1, z1, color, sky_light, block_light);
+
     const ColorRgb top{std::min(1.0F, color.r * 1.12F),
                        std::min(1.0F, color.g * 1.12F),
                        std::min(1.0F, color.b * 1.12F)};
-    out.push_back({x0, y1, z1, top.r, top.g, top.b, 1.0F, uv.u0, uv.v0});
-    out.push_back({x1, y1, z1, top.r, top.g, top.b, 1.0F, uv.u1, uv.v0});
-    out.push_back({x1, y1, z0, top.r, top.g, top.b, 1.0F, uv.u1, uv.v1});
-    out.push_back({x0, y1, z1, top.r, top.g, top.b, 1.0F, uv.u0, uv.v0});
-    out.push_back({x1, y1, z0, top.r, top.g, top.b, 1.0F, uv.u1, uv.v1});
-    out.push_back({x0, y1, z0, top.r, top.g, top.b, 1.0F, uv.u0, uv.v1});
-    // Right (+X)
+    out.push_back({x0, y1, z1, top.r, top.g, top.b, 1.0F, uv.u0, uv.v0, sky_light, block_light});
+    out.push_back({x1, y1, z1, top.r, top.g, top.b, 1.0F, uv.u1, uv.v0, sky_light, block_light});
+    out.push_back({x1, y1, z0, top.r, top.g, top.b, 1.0F, uv.u1, uv.v1, sky_light, block_light});
+    out.push_back({x0, y1, z1, top.r, top.g, top.b, 1.0F, uv.u0, uv.v0, sky_light, block_light});
+    out.push_back({x1, y1, z0, top.r, top.g, top.b, 1.0F, uv.u1, uv.v1, sky_light, block_light});
+    out.push_back({x0, y1, z0, top.r, top.g, top.b, 1.0F, uv.u0, uv.v1, sky_light, block_light});
+
     const ColorRgb side{color.r * 0.78F, color.g * 0.78F, color.b * 0.78F};
-    out.push_back({x1, y0, z1, side.r, side.g, side.b, 1.0F, uv.u0, uv.v0});
-    out.push_back({x1, y0, z0, side.r, side.g, side.b, 1.0F, uv.u1, uv.v0});
-    out.push_back({x1, y1, z0, side.r, side.g, side.b, 1.0F, uv.u1, uv.v1});
-    out.push_back({x1, y0, z1, side.r, side.g, side.b, 1.0F, uv.u0, uv.v0});
-    out.push_back({x1, y1, z0, side.r, side.g, side.b, 1.0F, uv.u1, uv.v1});
-    out.push_back({x1, y1, z1, side.r, side.g, side.b, 1.0F, uv.u0, uv.v1});
-    // Left (-X)
-    out.push_back({x0, y0, z0, side.r, side.g, side.b, 1.0F, uv.u0, uv.v0});
-    out.push_back({x0, y0, z1, side.r, side.g, side.b, 1.0F, uv.u1, uv.v0});
-    out.push_back({x0, y1, z1, side.r, side.g, side.b, 1.0F, uv.u1, uv.v1});
-    out.push_back({x0, y0, z0, side.r, side.g, side.b, 1.0F, uv.u0, uv.v0});
-    out.push_back({x0, y1, z1, side.r, side.g, side.b, 1.0F, uv.u1, uv.v1});
-    out.push_back({x0, y1, z0, side.r, side.g, side.b, 1.0F, uv.u0, uv.v1});
+    out.push_back({x1, y0, z1, side.r, side.g, side.b, 1.0F, uv.u0, uv.v0, sky_light, block_light});
+    out.push_back({x1, y0, z0, side.r, side.g, side.b, 1.0F, uv.u1, uv.v0, sky_light, block_light});
+    out.push_back({x1, y1, z0, side.r, side.g, side.b, 1.0F, uv.u1, uv.v1, sky_light, block_light});
+    out.push_back({x1, y0, z1, side.r, side.g, side.b, 1.0F, uv.u0, uv.v0, sky_light, block_light});
+    out.push_back({x1, y1, z0, side.r, side.g, side.b, 1.0F, uv.u1, uv.v1, sky_light, block_light});
+    out.push_back({x1, y1, z1, side.r, side.g, side.b, 1.0F, uv.u0, uv.v1, sky_light, block_light});
+
+    out.push_back({x0, y0, z0, side.r, side.g, side.b, 1.0F, uv.u0, uv.v0, sky_light, block_light});
+    out.push_back({x0, y0, z1, side.r, side.g, side.b, 1.0F, uv.u1, uv.v0, sky_light, block_light});
+    out.push_back({x0, y1, z1, side.r, side.g, side.b, 1.0F, uv.u1, uv.v1, sky_light, block_light});
+    out.push_back({x0, y0, z0, side.r, side.g, side.b, 1.0F, uv.u0, uv.v0, sky_light, block_light});
+    out.push_back({x0, y1, z1, side.r, side.g, side.b, 1.0F, uv.u1, uv.v1, sky_light, block_light});
+    out.push_back({x0, y1, z0, side.r, side.g, side.b, 1.0F, uv.u0, uv.v1, sky_light, block_light});
 }
 
 void AppendTileOutline(std::vector<BlockVertex>& out,
@@ -269,6 +383,7 @@ ColorRgb ActionQueueColor(ActionType type) noexcept {
         case ActionType::kMineBackwall:
             return ColorRgb{0.98F, 0.72F, 0.20F};
         case ActionType::kPlaceForeground:
+        case ActionType::kPlaceMidground:
             return ColorRgb{0.42F, 0.95F, 0.45F};
     }
     return ColorRgb{1.0F, 1.0F, 1.0F};
@@ -286,6 +401,12 @@ ColorRgb HeldToolTint(HeldItem item) noexcept {
             return ColorRgb{0.55F, 0.37F, 0.22F};
         case HeldItem::kPlaceStone:
             return ColorRgb{0.49F, 0.51F, 0.54F};
+        case HeldItem::kPlaceGlass:
+            return ColorRgb{0.72F, 0.90F, 0.96F};
+        case HeldItem::kPlaceTorch:
+            return ColorRgb{0.98F, 0.78F, 0.25F};
+        case HeldItem::kPlacePlatform:
+            return ColorRgb{0.48F, 0.52F, 0.58F};
     }
     return ColorRgb{0.9F, 0.9F, 0.9F};
 }
@@ -293,7 +414,9 @@ ColorRgb HeldToolTint(HeldItem item) noexcept {
 void AppendWorkerMesh(std::vector<BlockVertex>& out,
                       float center_x,
                       float feet_y,
-                      const Worker& worker) {
+                      const Worker& worker,
+                      float sky_light,
+                      float block_light) {
     const float swing =
         (worker.IsMoving() || worker.IsWorking())
             ? std::sin(worker.AnimTime() * 10.0F) * 0.14F
@@ -304,35 +427,43 @@ void AppendWorkerMesh(std::vector<BlockVertex>& out,
 
     const ColorRgb pants{0.26F, 0.32F, 0.46F};
     AppendBox25D(out, center_x - 0.20F + swing * 0.5F, feet_y, z0 + 0.06F,
-                 center_x - 0.02F + swing * 0.5F, feet_y + 0.62F, z1 - 0.06F, pants);
+                 center_x - 0.02F + swing * 0.5F, feet_y + 0.62F, z1 - 0.06F,
+                 pants, sky_light, block_light);
     AppendBox25D(out, center_x + 0.02F - swing * 0.5F, feet_y, z0 + 0.06F,
-                 center_x + 0.20F - swing * 0.5F, feet_y + 0.62F, z1 - 0.06F, pants);
+                 center_x + 0.20F - swing * 0.5F, feet_y + 0.62F, z1 - 0.06F,
+                 pants, sky_light, block_light);
 
     const ColorRgb tunic{0.18F, 0.46F, 0.80F};
     AppendBox25D(out, center_x - 0.24F, feet_y + 0.62F, z0,
-                 center_x + 0.24F, feet_y + 1.35F, z1, tunic);
+                 center_x + 0.24F, feet_y + 1.35F, z1,
+                 tunic, sky_light, block_light);
 
     const ColorRgb skin{0.92F, 0.75F, 0.58F};
     const ColorRgb hair{0.27F, 0.18F, 0.12F};
     AppendBox25D(out, center_x - 0.26F, feet_y + 1.35F, z0 - 0.02F,
-                 center_x + 0.26F, feet_y + 1.80F, z1 + 0.02F, skin);
+                 center_x + 0.26F, feet_y + 1.80F, z1 + 0.02F,
+                 skin, sky_light, block_light);
     AppendBox25D(out, center_x - 0.27F, feet_y + 1.76F, z0 - 0.03F,
-                 center_x + 0.27F, feet_y + 1.94F, z1 + 0.03F, hair);
+                 center_x + 0.27F, feet_y + 1.94F, z1 + 0.03F,
+                 hair, sky_light, block_light);
 
     const float eye_x = center_x + facing * 0.10F;
     AppendFrontQuad(out, eye_x - 0.03F, feet_y + 1.56F,
                     eye_x + 0.03F, feet_y + 1.63F, z1 + 0.02F,
-                    ColorRgb{0.10F, 0.10F, 0.12F});
+                    ColorRgb{0.10F, 0.10F, 0.12F}, sky_light, block_light);
 
     const float arm_y = feet_y + 0.80F + std::abs(swing) * 0.6F;
     const float arm_x = center_x + facing * 0.26F;
     AppendBox25D(out, arm_x - 0.08F, arm_y, z0 + 0.08F,
-                 arm_x + 0.08F, arm_y + 0.45F, z1 + 0.04F, skin);
+                 arm_x + 0.08F, arm_y + 0.45F, z1 + 0.04F,
+                 skin, sky_light, block_light);
     if (worker.ActiveItem() != HeldItem::kHand) {
         const ColorRgb tool_color = HeldToolTint(worker.ActiveItem());
+        const float tool_blk =
+            (worker.ActiveItem() == HeldItem::kPlaceTorch) ? 1.0F : block_light;
         AppendBox25D(out, arm_x + facing * 0.06F - 0.10F, arm_y - 0.05F, z0 + 0.12F,
                      arm_x + facing * 0.06F + 0.10F, arm_y + 0.22F, z1 + 0.08F,
-                     tool_color);
+                     tool_color, sky_light, tool_blk);
     }
 
     if (worker.ShowGearIndicator() || worker.IsWorking()) {
@@ -405,7 +536,8 @@ bool Renderer::Initialize() noexcept {
     }
     glGetError();
 
-    if (!InitializeWorldPipeline() || !InitializeMapPipeline()) {
+    if (!InitializeWorldPipeline() || !InitializeSkyPipeline() ||
+        !InitializeMapPipeline()) {
         CleanupGraphicsResources();
         glfwDestroyWindow(window_);
         window_ = nullptr;
@@ -428,6 +560,7 @@ void Renderer::PollEvents() const noexcept {
 void Renderer::DrawFrame(const World& world,
                          const Camera& camera,
                          const Worker& worker,
+                         const SkyState& sky,
                          const RenderOverlayState& overlay) noexcept {
     int framebuffer_width = 0;
     int framebuffer_height = 0;
@@ -437,7 +570,7 @@ void Renderer::DrawFrame(const World& world,
     }
 
     glViewport(0, 0, framebuffer_width, framebuffer_height);
-    glClearColor(0.45F, 0.68F, 0.88F, 1.0F);
+    glClearColor(0.03F, 0.06F, 0.14F, 1.0F);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     const float aspect =
@@ -445,11 +578,12 @@ void Renderer::DrawFrame(const World& world,
     if (camera.IsMapView()) {
         RenderMapView(world, camera, worker, aspect);
     } else {
+        RenderSkyBackground(world, camera, sky, aspect);
         const VisibleChunkRange visible = camera.ComputeVisibleChunks(aspect);
         EnsureVisibleChunksUploaded(world, visible);
-        RenderOpaqueWorldChunks(world, camera, visible, aspect);
-        RenderEntitiesAndOverlays(world, camera, worker, overlay, aspect);
-        RenderWaterWorldChunks(world, camera, visible, aspect);
+        RenderOpaqueWorldChunks(world, camera, sky, visible, aspect);
+        RenderEntitiesAndOverlays(world, camera, worker, sky, overlay, aspect);
+        RenderTranslucentWorldChunks(world, camera, sky, visible, aspect);
     }
 
     glfwSwapBuffers(window_);
@@ -505,8 +639,14 @@ bool Renderer::InitializeWorldPipeline() noexcept {
     return true;
 }
 
+bool Renderer::InitializeSkyPipeline() noexcept {
+    return sky_shader_.Compile(kFullscreenVertexShaderSource,
+                               kSkyFragmentShaderSource);
+}
+
 bool Renderer::InitializeMapPipeline() noexcept {
-    if (!map_shader_.Compile(kMapVertexShaderSource, kMapFragmentShaderSource)) {
+    if (!map_shader_.Compile(kFullscreenVertexShaderSource,
+                             kMapFragmentShaderSource)) {
         return false;
     }
 
@@ -567,17 +707,49 @@ void Renderer::EnsureVisibleChunksUploaded(
                                    gpu.opaque_vbo,
                                    gpu.opaque_vertex_count,
                                    mesh.opaque_vertices);
-                UploadVertexBuffer(gpu.water_vao,
-                                   gpu.water_vbo,
-                                   gpu.water_vertex_count,
-                                   mesh.water_vertices);
+                UploadVertexBuffer(gpu.translucent_vao,
+                                   gpu.translucent_vbo,
+                                   gpu.translucent_vertex_count,
+                                   mesh.translucent_vertices);
             }
         }
     }
 }
 
+void Renderer::RenderSkyBackground(const World& world,
+                                   const Camera& camera,
+                                   const SkyState& sky,
+                                   float aspect_ratio) noexcept {
+    glDisable(GL_DEPTH_TEST);
+    glDepthMask(GL_FALSE);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_BLEND);
+
+    const float space_fade = std::clamp(
+        (camera.CenterY() - static_cast<float>(world.SeaLevel() + 180)) / 240.0F,
+        0.0F,
+        1.0F);
+
+    sky_shader_.Use();
+    sky_shader_.SetVec3("u_sky_top", sky.sky_top_color);
+    sky_shader_.SetVec3("u_sky_horizon", sky.sky_horizon_color);
+    sky_shader_.SetVec2("u_sun_pos", sky.sun_screen_offset);
+    sky_shader_.SetVec2("u_moon_pos", sky.moon_screen_offset);
+    sky_shader_.SetFloat("u_star_vis", sky.star_visibility);
+    sky_shader_.SetFloat("u_aspect", std::max(0.1F, aspect_ratio));
+    sky_shader_.SetFloat("u_cam_x", camera.CenterX());
+    sky_shader_.SetFloat("u_altitude_space", space_fade);
+    sky_shader_.SetInt("u_moon_phase", sky.moon_phase);
+
+    glBindVertexArray(map_vao_);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+    glBindVertexArray(0);
+    glDepthMask(GL_TRUE);
+}
+
 void Renderer::RenderOpaqueWorldChunks(const World& world,
                                        const Camera& camera,
+                                       const SkyState& sky,
                                        const VisibleChunkRange& visible,
                                        float aspect_ratio) noexcept {
     glEnable(GL_DEPTH_TEST);
@@ -592,6 +764,8 @@ void Renderer::RenderOpaqueWorldChunks(const World& world,
 
     world_shader_.Use();
     world_shader_.SetInt("u_atlas", 0);
+    world_shader_.SetVec3("u_sky_light", sky.sky_light_tint);
+    world_shader_.SetVec3("u_block_light", glm::vec3(1.0F, 0.84F, 0.56F));
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, atlas_texture_);
 
@@ -619,10 +793,11 @@ void Renderer::RenderOpaqueWorldChunks(const World& world,
     glBindVertexArray(0);
 }
 
-void Renderer::RenderWaterWorldChunks(const World& world,
-                                      const Camera& camera,
-                                      const VisibleChunkRange& visible,
-                                      float aspect_ratio) noexcept {
+void Renderer::RenderTranslucentWorldChunks(const World& world,
+                                            const Camera& camera,
+                                            const SkyState& sky,
+                                            const VisibleChunkRange& visible,
+                                            float aspect_ratio) noexcept {
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_FALSE);
     glEnable(GL_BLEND);
@@ -634,6 +809,8 @@ void Renderer::RenderWaterWorldChunks(const World& world,
 
     world_shader_.Use();
     world_shader_.SetInt("u_atlas", 0);
+    world_shader_.SetVec3("u_sky_light", sky.sky_light_tint);
+    world_shader_.SetVec3("u_block_light", glm::vec3(1.0F, 0.84F, 0.56F));
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, atlas_texture_);
 
@@ -642,8 +819,8 @@ void Renderer::RenderWaterWorldChunks(const World& world,
             const int wrapped_cx = world.WrapChunkX(cx);
             const auto it = chunk_meshes_.find(PackChunkKey(wrapped_cx, cy));
             if (it == chunk_meshes_.end() ||
-                it->second.water_vertex_count == 0 ||
-                it->second.water_vao == 0) {
+                it->second.translucent_vertex_count == 0 ||
+                it->second.translucent_vao == 0) {
                 continue;
             }
 
@@ -653,8 +830,8 @@ void Renderer::RenderWaterWorldChunks(const World& world,
                 glm::mat4(1.0F), glm::vec3(wrap_shift_x, 0.0F, 0.0F));
             world_shader_.SetMat4("u_mvp", vp * model);
 
-            glBindVertexArray(it->second.water_vao);
-            glDrawArrays(GL_TRIANGLES, 0, it->second.water_vertex_count);
+            glBindVertexArray(it->second.translucent_vao);
+            glDrawArrays(GL_TRIANGLES, 0, it->second.translucent_vertex_count);
         }
     }
 
@@ -666,6 +843,7 @@ void Renderer::RenderWaterWorldChunks(const World& world,
 void Renderer::RenderEntitiesAndOverlays(const World& world,
                                          const Camera& camera,
                                          const Worker& worker,
+                                         const SkyState& sky,
                                          const RenderOverlayState& overlay,
                                          float aspect_ratio) noexcept {
     std::vector<BlockVertex> vertices;
@@ -674,7 +852,13 @@ void Renderer::RenderEntitiesAndOverlays(const World& world,
     if (worker.IsInitialized()) {
         const float worker_x =
             WrappedRenderX(worker.PosX(), camera.CenterX(), world.Width());
-        AppendWorkerMesh(vertices, worker_x, worker.PosY(), worker);
+        const int wx = world.WrapX(worker.TileX());
+        const int wy = std::clamp(worker.TileY() + 1, 0, world.Height() - 1);
+        const float denom = static_cast<float>(kMaxLightLevel);
+        const float w_sky = static_cast<float>(world.GetSkyLight(wx, wy)) / denom;
+        const float w_blk =
+            std::max(0.12F, static_cast<float>(world.GetBlockLight(wx, wy)) / denom);
+        AppendWorkerMesh(vertices, worker_x, worker.PosY(), worker, w_sky, w_blk);
     }
 
     const auto& queue = worker.Queue();
@@ -725,6 +909,8 @@ void Renderer::RenderEntitiesAndOverlays(const World& world,
         camera.ProjectionMatrix(aspect_ratio) * camera.ViewMatrix();
     world_shader_.Use();
     world_shader_.SetInt("u_atlas", 0);
+    world_shader_.SetVec3("u_sky_light", sky.sky_light_tint);
+    world_shader_.SetVec3("u_block_light", glm::vec3(1.0F, 0.84F, 0.56F));
     world_shader_.SetMat4("u_mvp", vp);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, atlas_texture_);
@@ -792,6 +978,8 @@ void Renderer::RenderMapView(const World& world,
                                            1.0F);
         world_shader_.Use();
         world_shader_.SetInt("u_atlas", 0);
+        world_shader_.SetVec3("u_sky_light", glm::vec3(1.0F));
+        world_shader_.SetVec3("u_block_light", glm::vec3(1.0F));
         world_shader_.SetMat4("u_mvp", ortho);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, atlas_texture_);
@@ -837,14 +1025,16 @@ void Renderer::EnsureMapTexture(const World& world) noexcept {
 
         for (int tx = 0; tx < tex_width; ++tx) {
             const int wx = (tx * world.Width()) / tex_width;
-            const Tile tile = world.GetTile(wx, ty);
-
-            ColorRgb pixel = sky_color;
-            if (IsSolidOpaque(tile.foreground) || IsFluid(tile.foreground)) {
-                pixel = GetBlockMapColor(tile.foreground);
-            } else if (tile.backwall != BlockType::kAir) {
-                const ColorRgb wall = GetBlockMapColor(tile.backwall);
-                pixel = ColorRgb{wall.r * 0.45F, wall.g * 0.45F, wall.b * 0.45F};
+            ColorRgb pixel{0.0F, 0.0F, 0.0F};
+            if (!world.FogOfWarEnabled() || world.IsExplored(wx, ty)) {
+                const Tile tile = world.GetTile(wx, ty);
+                pixel = sky_color;
+                if (IsSolidOpaque(tile.foreground) || IsFluid(tile.foreground)) {
+                    pixel = GetBlockMapColor(tile.foreground);
+                } else if (tile.backwall != BlockType::kAir) {
+                    const ColorRgb wall = GetBlockMapColor(tile.backwall);
+                    pixel = ColorRgb{wall.r * 0.45F, wall.g * 0.45F, wall.b * 0.45F};
+                }
             }
 
             const std::size_t offset =
@@ -881,11 +1071,11 @@ void Renderer::CleanupGraphicsResources() noexcept {
         if (gpu.opaque_vao != 0) {
             glDeleteVertexArrays(1, &gpu.opaque_vao);
         }
-        if (gpu.water_vbo != 0) {
-            glDeleteBuffers(1, &gpu.water_vbo);
+        if (gpu.translucent_vbo != 0) {
+            glDeleteBuffers(1, &gpu.translucent_vbo);
         }
-        if (gpu.water_vao != 0) {
-            glDeleteVertexArrays(1, &gpu.water_vao);
+        if (gpu.translucent_vao != 0) {
+            glDeleteVertexArrays(1, &gpu.translucent_vao);
         }
     }
     chunk_meshes_.clear();
@@ -915,6 +1105,7 @@ void Renderer::CleanupGraphicsResources() noexcept {
         map_vao_ = 0;
     }
     world_shader_.Reset();
+    sky_shader_.Reset();
     map_shader_.Reset();
 }
 

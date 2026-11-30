@@ -140,11 +140,13 @@ void TestChunkMeshHiddenFaceCulling() {
     config.height = 64;
     config.sea_level = 32;
     config.generate_terrain = false;
+    config.fog_of_war = false;
     world.Initialize(config);
 
     // Empty chunk -> 0 vertices.
     const auto empty_mesh = blockheads::BuildChunkMesh(world, 0, 0);
-    Expect(empty_mesh.opaque_vertices.empty() && empty_mesh.water_vertices.empty(),
+    Expect(empty_mesh.opaque_vertices.empty() &&
+               empty_mesh.translucent_vertices.empty(),
            "Empty air chunk should emit 0 vertices");
 
     // Isolated solid block -> 5 faces (front, top, bottom, left, right) * 6 = 30.
@@ -161,13 +163,13 @@ void TestChunkMeshHiddenFaceCulling() {
     Expect(with_backwall.opaque_vertices.back().z == -1.0F,
            "Backwall quad should sit on the z=-1.0 plane");
 
-    // Water tile -> translucent water_vertices only, leaving opaque_vertices untouched.
+    // Water tile -> translucent_vertices only, leaving opaque_vertices untouched.
     world.SetForeground(14, 14, blockheads::BlockType::kWater);
     const auto with_water = blockheads::BuildChunkMesh(world, 0, 0);
     Expect(with_water.opaque_vertices.size() == 36,
            "Water tile should not emit opaque vertices");
-    Expect(with_water.water_vertices.size() == 12 &&
-               with_water.water_vertices.front().a < 0.9F,
+    Expect(with_water.translucent_vertices.size() == 12 &&
+               with_water.translucent_vertices.front().a < 0.9F,
            "Water tile with air above should emit translucent front and top quads");
 
     // Adjacent blocks across the cylindrical seam (x=0 and x=63) should cull

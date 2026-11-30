@@ -1,14 +1,17 @@
 #include "world.hpp"
 
+#include "lighting.hpp"
 #include "world_generator.hpp"
 
 #include <algorithm>
+#include <array>
 
 namespace blockheads {
 
 namespace {
 
 constexpr int kEagerGenerationChunkLimit = 2048;
+constexpr int kAutoBackwallScanDepth = 9;
 
 int AlignToChunkMultiple(int value) noexcept {
     if (value < kChunkSize) {
@@ -37,6 +40,7 @@ void World::Initialize(const WorldConfig& config) {
                 EnsureChunk(cx, cy);
             }
         }
+        RecomputeWorldLighting(*this);
     }
 }
 
@@ -62,6 +66,10 @@ int World::ChunkCountX() const noexcept {
 
 int World::ChunkCountY() const noexcept {
     return chunk_count_y_;
+}
+
+bool World::FogOfWarEnabled() const noexcept {
+    return config_.fog_of_war;
 }
 
 int World::WrapX(int x) const noexcept {
@@ -117,6 +125,21 @@ void World::SetForeground(int x, int y, BlockType type) {
     ++world_revision_;
 }
 
+void World::SetMidground(int x, int y, MidgroundType type) {
+    if (!IsValidY(y) || config_.width <= 0) {
+        return;
+    }
+    const int wx = WrapX(x);
+    Chunk& chunk = EnsureChunk(wx / kChunkSize, y / kChunkSize);
+    Tile& tile = chunk.At(wx % kChunkSize, y % kChunkSize);
+    if (tile.midground == type) {
+        return;
+    }
+    tile.midground = type;
+    ++chunk.revision;
+    ++world_revision_;
+}
+
 void World::SetBackwall(int x, int y, BlockType type) {
     if (!IsValidY(y) || config_.width <= 0) {
         return;
@@ -143,7 +166,188 @@ void World::SetTile(int x, int y, Tile tile) {
     ++world_revision_;
 }
 
+bool World::CanMineBackwall(int x, int y) const noexcept {
+    if (!IsValidY(y) || config_.width <= 0) {
+        return false;
+    }
+    const Tile tile = GetTile(x, y);
+    if (IsSolidOpaque(tile.foreground) || tile.backwall == BlockType::kAir ||
+        tile.backwall == BlockType::kMagma) {
+        return false;
+    }
+
+    int exposed_sides = 0;
+    constexpr std::array<std::pair<int, int>, 4> kDirs = {{
+        {-1, 0},
+        {1, 0},
+        {0, -1},
+        {0, 1},
+    }};
+    for (const auto& [dx, dy] : kDirs) {
+        const int ny = y + dy;
+        if (ny < 0) {
+            continue;
+        }
+        if (ny >= config_.height) {
+            ++exposed_sides;
+            continue;
+        }
+        const Tile neighbor = GetTile(x + dx, ny);
+        if (!IsSolidOpaque(neighbor.foreground) &&
+            neighbor.backwall == BlockType::kAir) {
+            ++exposed_sides;
+        }
+    }
+    return exposed_sides >= 2;
+}
+
+void World::PlaceSolidBlockWithBackwall(int x, int y, BlockType type) {
+    if (!IsValidY(y) || config_.width <= 0) {
+        return;
+    }
+    SetForeground(x, y, type);
+    if (type == BlockType::kAir || type == BlockType::kWater ||
+        type == BlockType::kGlass || type == BlockType::kReinforcedPlatform) {
+        return;
+    }
+
+    SetBackwall(x, y, type);
+
+    int anchor_depth = -1;
+    for (int dy = 1; dy <= kAutoBackwallScanDepth; ++dy) {
+        const int ny = y - dy;
+        if (!IsValidY(ny)) {
+            break;
+        }
+        const Tile below = GetTile(x, ny);
+        if (below.foreground == BlockType::kReinforcedPlatform) {
+            break;
+        }
+        if (IsSolidOpaque(below.foreground) ||
+            below.backwall != BlockType::kAir) {
+            anchor_depth = dy;
+            break;
+        }
+    }
+
+    if (anchor_depth > 1) {
+        for (int dy = 1; dy < anchor_depth; ++dy) {
+            const int ny = y - dy;
+            if (GetTile(x, ny).backwall == BlockType::kAir) {
+                SetBackwall(x, ny, type);
+            }
+        }
+    }
+}
+
+std::uint8_t World::GetSkyLight(int x, int y) const noexcept {
+    if (!IsValidY(y) || config_.width <= 0) {
+        return 24;
+    }
+    const int wx = WrapX(x);
+    const Chunk* chunk = FindChunk(wx / kChunkSize, y / kChunkSize);
+    if (chunk == nullptr) {
+        return 0;
+    }
+    return chunk->SkyLightAt(wx % kChunkSize, y % kChunkSize);
+}
+
+std::uint8_t World::GetBlockLight(int x, int y) const noexcept {
+    if (!IsValidY(y) || config_.width <= 0) {
+        return 0;
+    }
+    const int wx = WrapX(x);
+    const Chunk* chunk = FindChunk(wx / kChunkSize, y / kChunkSize);
+    if (chunk == nullptr) {
+        return 0;
+    }
+    return chunk->BlockLightAt(wx % kChunkSize, y % kChunkSize);
+}
+
+void World::SetTileLighting(int x,
+                            int y,
+                            std::uint8_t sky,
+                            std::uint8_t block) {
+    if (!IsValidY(y) || config_.width <= 0) {
+        return;
+    }
+    const int wx = WrapX(x);
+    Chunk* chunk = FindMutableChunk(wx / kChunkSize, y / kChunkSize);
+    if (chunk == nullptr) {
+        return;
+    }
+    const int lx = wx % kChunkSize;
+    const int ly = y % kChunkSize;
+    if (chunk->SkyLightAt(lx, ly) != sky ||
+        chunk->BlockLightAt(lx, ly) != block) {
+        chunk->SkyLightAt(lx, ly) = sky;
+        chunk->BlockLightAt(lx, ly) = block;
+        ++chunk->revision;
+    }
+}
+
+bool World::IsExplored(int x, int y) const noexcept {
+    if (!config_.fog_of_war) {
+        return true;
+    }
+    if (!IsValidY(y) || config_.width <= 0) {
+        return true;
+    }
+    const int wx = WrapX(x);
+    const Chunk* chunk = FindChunk(wx / kChunkSize, y / kChunkSize);
+    if (chunk == nullptr) {
+        return false;
+    }
+    return chunk->ExploredAt(wx % kChunkSize, y % kChunkSize) != 0U;
+}
+
+void World::RevealAround(int center_x, int center_y, int radius) {
+    if (config_.width <= 0 || radius < 0) {
+        return;
+    }
+    bool any_revealed = false;
+    const int radius_sq = radius * radius;
+    for (int dy = -radius; dy <= radius; ++dy) {
+        const int wy = center_y + dy;
+        if (!IsValidY(wy)) {
+            continue;
+        }
+        for (int dx = -radius; dx <= radius; ++dx) {
+            if (dx * dx + dy * dy > radius_sq) {
+                continue;
+            }
+            const int wx = WrapX(center_x + dx);
+            Chunk* chunk = FindMutableChunk(wx / kChunkSize, wy / kChunkSize);
+            if (chunk == nullptr) {
+                continue;
+            }
+            std::uint8_t& flag =
+                chunk->ExploredAt(wx % kChunkSize, wy % kChunkSize);
+            if (flag == 0U) {
+                flag = 1U;
+                ++chunk->revision;
+                any_revealed = true;
+            }
+        }
+    }
+    if (any_revealed) {
+        ++world_revision_;
+    }
+}
+
 const Chunk* World::FindChunk(int chunk_x, int chunk_y) const noexcept {
+    if (!IsValidChunkY(chunk_y) || chunk_count_x_ <= 0) {
+        return nullptr;
+    }
+    const int wrapped_cx = WrapChunkX(chunk_x);
+    const auto it = chunks_.find(PackChunkKey(wrapped_cx, chunk_y));
+    if (it == chunks_.end()) {
+        return nullptr;
+    }
+    return &it->second;
+}
+
+Chunk* World::FindMutableChunk(int chunk_x, int chunk_y) noexcept {
     if (!IsValidChunkY(chunk_y) || chunk_count_x_ <= 0) {
         return nullptr;
     }
@@ -179,10 +383,24 @@ void World::EnsureRegionGenerated(int min_cx, int max_cx, int min_cy, int max_cy
     const int clamped_min_cy = std::clamp(min_cy, 0, chunk_count_y_ - 1);
     const int clamped_max_cy = std::clamp(max_cy, 0, chunk_count_y_ - 1);
     const int span_x = std::min(max_cx - min_cx + 1, chunk_count_x_);
+    bool generated_any = false;
     for (int cy = clamped_min_cy; cy <= clamped_max_cy; ++cy) {
         for (int offset_x = 0; offset_x < span_x; ++offset_x) {
-            EnsureChunk(min_cx + offset_x, cy);
+            const int cx = min_cx + offset_x;
+            if (FindChunk(cx, cy) == nullptr) {
+                EnsureChunk(cx, cy);
+                generated_any = true;
+            }
         }
+    }
+    if (generated_any) {
+        const int center_cx = (min_cx + max_cx) / 2;
+        const int center_cy = (clamped_min_cy + clamped_max_cy) / 2;
+        UpdateLightingRegion(
+            *this,
+            center_cx * kChunkSize + kChunkSize / 2,
+            center_cy * kChunkSize + kChunkSize / 2,
+            std::max(32, span_x * kChunkSize / 2 + 16));
     }
 }
 
@@ -241,15 +459,6 @@ SpawnLocation World::FindDrySpawn() const noexcept {
 
 std::uint64_t World::Revision() const noexcept {
     return world_revision_;
-}
-
-int World::FloorDiv(int value, int divisor) noexcept {
-    int quotient = value / divisor;
-    const int remainder = value % divisor;
-    if (remainder != 0 && ((remainder < 0) != (divisor < 0))) {
-        --quotient;
-    }
-    return quotient;
 }
 
 std::uint64_t World::PackChunkKey(int wrapped_cx, int cy) noexcept {

@@ -24,6 +24,9 @@ enum class AtlasTile : std::uint8_t {
     kWater,
     kBasalt,
     kMagma,
+    kGlass,
+    kReinforcedPlatform,
+    kTorchWood,
 };
 
 struct UvRect {

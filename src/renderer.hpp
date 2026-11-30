@@ -5,6 +5,7 @@
 #include "shader.hpp"
 #include "worker.hpp"
 #include "world.hpp"
+#include "world_clock.hpp"
 
 #include <cstdint>
 #include <unordered_map>
@@ -33,6 +34,7 @@ public:
     void DrawFrame(const World& world,
                    const Camera& camera,
                    const Worker& worker,
+                   const SkyState& sky,
                    const RenderOverlayState& overlay) noexcept;
     void SetWindowTitle(const char* title) noexcept;
     GLFWwindow* Window() const noexcept;
@@ -42,27 +44,35 @@ private:
         unsigned int opaque_vao = 0;
         unsigned int opaque_vbo = 0;
         int opaque_vertex_count = 0;
-        unsigned int water_vao = 0;
-        unsigned int water_vbo = 0;
-        int water_vertex_count = 0;
+        unsigned int translucent_vao = 0;
+        unsigned int translucent_vbo = 0;
+        int translucent_vertex_count = 0;
         std::uint64_t revision = 0;
     };
 
     bool InitializeWorldPipeline() noexcept;
+    bool InitializeSkyPipeline() noexcept;
     bool InitializeMapPipeline() noexcept;
     void EnsureVisibleChunksUploaded(const World& world,
                                      const VisibleChunkRange& visible) noexcept;
+    void RenderSkyBackground(const World& world,
+                             const Camera& camera,
+                             const SkyState& sky,
+                             float aspect_ratio) noexcept;
     void RenderOpaqueWorldChunks(const World& world,
                                  const Camera& camera,
+                                 const SkyState& sky,
                                  const VisibleChunkRange& visible,
                                  float aspect_ratio) noexcept;
-    void RenderWaterWorldChunks(const World& world,
-                                const Camera& camera,
-                                const VisibleChunkRange& visible,
-                                float aspect_ratio) noexcept;
+    void RenderTranslucentWorldChunks(const World& world,
+                                      const Camera& camera,
+                                      const SkyState& sky,
+                                      const VisibleChunkRange& visible,
+                                      float aspect_ratio) noexcept;
     void RenderEntitiesAndOverlays(const World& world,
                                    const Camera& camera,
                                    const Worker& worker,
+                                   const SkyState& sky,
                                    const RenderOverlayState& overlay,
                                    float aspect_ratio) noexcept;
     void RenderMapView(const World& world,
@@ -77,6 +87,7 @@ private:
     GLFWwindow* window_ = nullptr;
     bool glfw_initialized_ = false;
     Shader world_shader_;
+    Shader sky_shader_;
     Shader map_shader_;
     unsigned int atlas_texture_ = 0;
     unsigned int overlay_vao_ = 0;

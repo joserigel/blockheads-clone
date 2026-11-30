@@ -16,6 +16,9 @@ enum class HeldItem : std::uint8_t {
     kFlintSpade,
     kPlaceDirt,
     kPlaceStone,
+    kPlaceGlass,
+    kPlaceTorch,
+    kPlacePlatform,
 };
 
 enum class ToolMatch : std::uint8_t {
@@ -29,6 +32,7 @@ enum class ActionType : std::uint8_t {
     kMineForeground,
     kMineBackwall,
     kPlaceForeground,
+    kPlaceMidground,
 };
 
 struct QueuedAction {
@@ -36,6 +40,7 @@ struct QueuedAction {
     int x = 0;
     int y = 0;
     BlockType place_block = BlockType::kAir;
+    MidgroundType place_midground = MidgroundType::kNone;
     HeldItem item = HeldItem::kHand;
 };
 
@@ -43,7 +48,8 @@ const char* HeldItemName(HeldItem item) noexcept;
 
 ToolMatch EvaluateToolMatch(HeldItem item,
                             Tile target_tile,
-                            bool hit_foreground) noexcept;
+                            bool hit_foreground,
+                            bool backwall_exposed = true) noexcept;
 
 float ComputeMineDuration(HeldItem item, BlockType target) noexcept;
 

@@ -28,6 +28,7 @@ void Input::Attach(GLFWwindow* window) noexcept {
 
 void Input::Update(Camera& camera, float dt) noexcept {
     did_manual_pan_ = false;
+    time_fast_forward_held_ = false;
     if (window_ == nullptr) {
         return;
     }
@@ -56,12 +57,23 @@ void Input::Update(Camera& camera, float dt) noexcept {
     }
     clear_key_was_down_ = clear_down;
 
-    constexpr std::array<std::pair<int, HeldItem>, 5> kHotbarKeys = {{
+    const bool day_night_down = (glfwGetKey(window_, GLFW_KEY_N) == GLFW_PRESS);
+    if (day_night_down && !day_night_key_was_down_) {
+        day_night_toggle_requested_ = true;
+    }
+    day_night_key_was_down_ = day_night_down;
+
+    time_fast_forward_held_ = (glfwGetKey(window_, GLFW_KEY_T) == GLFW_PRESS);
+
+    constexpr std::array<std::pair<int, HeldItem>, 8> kHotbarKeys = {{
         {GLFW_KEY_1, HeldItem::kHand},
         {GLFW_KEY_2, HeldItem::kFlintPickaxe},
         {GLFW_KEY_3, HeldItem::kFlintSpade},
         {GLFW_KEY_4, HeldItem::kPlaceDirt},
         {GLFW_KEY_5, HeldItem::kPlaceStone},
+        {GLFW_KEY_6, HeldItem::kPlaceGlass},
+        {GLFW_KEY_7, HeldItem::kPlaceTorch},
+        {GLFW_KEY_8, HeldItem::kPlacePlatform},
     }};
     for (const auto& [key, item] : kHotbarKeys) {
         if (glfwGetKey(window_, key) == GLFW_PRESS) {
@@ -205,6 +217,16 @@ bool Input::ConsumeClearQueue() noexcept {
     const bool requested = clear_queue_requested_;
     clear_queue_requested_ = false;
     return requested;
+}
+
+bool Input::ConsumeDayNightToggle() noexcept {
+    const bool requested = day_night_toggle_requested_;
+    day_night_toggle_requested_ = false;
+    return requested;
+}
+
+bool Input::IsTimeFastForwardHeld() const noexcept {
+    return time_fast_forward_held_;
 }
 
 bool Input::ConsumeSelectedItem(HeldItem& out_item) noexcept {

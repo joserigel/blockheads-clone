@@ -6,6 +6,7 @@
 #include "renderer.hpp"
 #include "worker.hpp"
 #include "world.hpp"
+#include "world_clock.hpp"
 
 #include <string>
 
@@ -20,11 +21,14 @@ private:
     void UpdateWindowTitle() noexcept;
 
     World world_;
+    WorldClock clock_;
     Worker worker_;
     Camera camera_;
     Input input_;
     Renderer renderer_;
     bool follow_worker_ = true;
+    int last_reveal_x_ = -999999;
+    int last_reveal_y_ = -999999;
     std::string last_window_title_;
 };
 

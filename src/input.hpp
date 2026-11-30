@@ -18,6 +18,8 @@ public:
     bool ConsumeRecenterRequest() noexcept;
     bool ConsumeFollowToggle() noexcept;
     bool ConsumeClearQueue() noexcept;
+    bool ConsumeDayNightToggle() noexcept;
+    bool IsTimeFastForwardHeld() const noexcept;
     bool ConsumeSelectedItem(HeldItem& out_item) noexcept;
     bool DidManualPan() const noexcept;
 
@@ -52,6 +54,9 @@ private:
     bool follow_toggle_requested_ = false;
     bool clear_key_was_down_ = false;
     bool clear_queue_requested_ = false;
+    bool day_night_key_was_down_ = false;
+    bool day_night_toggle_requested_ = false;
+    bool time_fast_forward_held_ = false;
 
     bool selected_item_pending_ = false;
     HeldItem selected_item_ = HeldItem::kHand;

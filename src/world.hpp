@@ -36,10 +36,16 @@ enum class BlockType : std::uint8_t {
     kWater,
     kBasalt,
     kMagma,
+    kGlass,
+    kReinforcedPlatform,
 };
 
 constexpr bool IsSolidOpaque(BlockType type) noexcept {
     return type != BlockType::kAir && type != BlockType::kWater;
+}
+
+constexpr bool IsOpaqueToLight(BlockType type) noexcept {
+    return IsSolidOpaque(type) && type != BlockType::kGlass;
 }
 
 constexpr bool IsFluid(BlockType type) noexcept {
@@ -48,7 +54,30 @@ constexpr bool IsFluid(BlockType type) noexcept {
 
 enum class MidgroundType : std::uint8_t {
     kNone = 0,
+    kTorch,
+    kOilLantern,
+    kSteelLantern,
+    kIceTorch,
 };
+
+constexpr std::uint8_t MidgroundLightRadius(MidgroundType type) noexcept {
+    switch (type) {
+        case MidgroundType::kNone:
+            return 0;
+        case MidgroundType::kTorch:
+        case MidgroundType::kIceTorch:
+            return 9;
+        case MidgroundType::kOilLantern:
+            return 20;
+        case MidgroundType::kSteelLantern:
+            return 24;
+    }
+    return 0;
+}
+
+constexpr std::uint8_t BlockEmissiveRadius(BlockType type) noexcept {
+    return (type == BlockType::kMagma) ? 12 : 0;
+}
 
 struct Tile {
     BlockType foreground = BlockType::kAir;
@@ -61,6 +90,9 @@ struct Chunk {
     int chunk_y = 0;
     std::uint64_t revision = 1;
     std::array<Tile, kChunkSize * kChunkSize> tiles{};
+    std::array<std::uint8_t, kChunkSize * kChunkSize> sky_light{};
+    std::array<std::uint8_t, kChunkSize * kChunkSize> block_light{};
+    std::array<std::uint8_t, kChunkSize * kChunkSize> explored{};
 
     const Tile& At(int local_x, int local_y) const noexcept {
         return tiles[static_cast<std::size_t>(local_y * kChunkSize + local_x)];
@@ -68,6 +100,30 @@ struct Chunk {
 
     Tile& At(int local_x, int local_y) noexcept {
         return tiles[static_cast<std::size_t>(local_y * kChunkSize + local_x)];
+    }
+
+    std::uint8_t SkyLightAt(int local_x, int local_y) const noexcept {
+        return sky_light[static_cast<std::size_t>(local_y * kChunkSize + local_x)];
+    }
+
+    std::uint8_t& SkyLightAt(int local_x, int local_y) noexcept {
+        return sky_light[static_cast<std::size_t>(local_y * kChunkSize + local_x)];
+    }
+
+    std::uint8_t BlockLightAt(int local_x, int local_y) const noexcept {
+        return block_light[static_cast<std::size_t>(local_y * kChunkSize + local_x)];
+    }
+
+    std::uint8_t& BlockLightAt(int local_x, int local_y) noexcept {
+        return block_light[static_cast<std::size_t>(local_y * kChunkSize + local_x)];
+    }
+
+    std::uint8_t ExploredAt(int local_x, int local_y) const noexcept {
+        return explored[static_cast<std::size_t>(local_y * kChunkSize + local_x)];
+    }
+
+    std::uint8_t& ExploredAt(int local_x, int local_y) noexcept {
+        return explored[static_cast<std::size_t>(local_y * kChunkSize + local_x)];
     }
 };
 
@@ -77,6 +133,7 @@ struct WorldConfig {
     int sea_level = kDefaultSeaLevel;
     std::uint32_t seed = 1337;
     bool generate_terrain = true;
+    bool fog_of_war = true;
 };
 
 struct SpawnLocation {
@@ -94,6 +151,7 @@ public:
     std::uint32_t Seed() const noexcept;
     int ChunkCountX() const noexcept;
     int ChunkCountY() const noexcept;
+    bool FogOfWarEnabled() const noexcept;
 
     int WrapX(int x) const noexcept;
     int WrapChunkX(int cx) const noexcept;
@@ -102,10 +160,22 @@ public:
 
     Tile GetTile(int x, int y) const noexcept;
     void SetForeground(int x, int y, BlockType type);
+    void SetMidground(int x, int y, MidgroundType type);
     void SetBackwall(int x, int y, BlockType type);
     void SetTile(int x, int y, Tile tile);
 
+    bool CanMineBackwall(int x, int y) const noexcept;
+    void PlaceSolidBlockWithBackwall(int x, int y, BlockType type);
+
+    std::uint8_t GetSkyLight(int x, int y) const noexcept;
+    std::uint8_t GetBlockLight(int x, int y) const noexcept;
+    void SetTileLighting(int x, int y, std::uint8_t sky, std::uint8_t block);
+
+    bool IsExplored(int x, int y) const noexcept;
+    void RevealAround(int center_x, int center_y, int radius = 22);
+
     const Chunk* FindChunk(int chunk_x, int chunk_y) const noexcept;
+    Chunk* FindMutableChunk(int chunk_x, int chunk_y) noexcept;
     Chunk& EnsureChunk(int chunk_x, int chunk_y);
     void EnsureRegionGenerated(int min_cx, int max_cx, int min_cy, int max_cy);
 
@@ -114,7 +184,6 @@ public:
     std::uint64_t Revision() const noexcept;
 
 private:
-    static int FloorDiv(int value, int divisor) noexcept;
     static std::uint64_t PackChunkKey(int wrapped_cx, int cy) noexcept;
 
     WorldConfig config_{};

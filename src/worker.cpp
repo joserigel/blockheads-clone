@@ -1,5 +1,7 @@
 #include "worker.hpp"
 
+#include "lighting.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -19,6 +21,8 @@ bool IsPickaxeTarget(BlockType type) noexcept {
         case BlockType::kMarble:
         case BlockType::kIce:
         case BlockType::kBasalt:
+        case BlockType::kGlass:
+        case BlockType::kReinforcedPlatform:
             return true;
         default:
             return false;
@@ -37,18 +41,36 @@ bool IsSpadeTarget(BlockType type) noexcept {
     }
 }
 
-bool IsPlaceItem(HeldItem item) noexcept {
-    return item == HeldItem::kPlaceDirt || item == HeldItem::kPlaceStone;
+bool IsPlaceForegroundItem(HeldItem item) noexcept {
+    return item == HeldItem::kPlaceDirt || item == HeldItem::kPlaceStone ||
+           item == HeldItem::kPlaceGlass || item == HeldItem::kPlacePlatform;
 }
 
 BlockType PlaceBlockForItem(HeldItem item) noexcept {
-    if (item == HeldItem::kPlaceDirt) {
-        return BlockType::kDirt;
+    switch (item) {
+        case HeldItem::kPlaceDirt:
+            return BlockType::kDirt;
+        case HeldItem::kPlaceStone:
+            return BlockType::kStone;
+        case HeldItem::kPlaceGlass:
+            return BlockType::kGlass;
+        case HeldItem::kPlacePlatform:
+            return BlockType::kReinforcedPlatform;
+        default:
+            return BlockType::kAir;
     }
-    if (item == HeldItem::kPlaceStone) {
-        return BlockType::kStone;
+}
+
+bool HasTorchAnchor(const World& world, int wx, int y) noexcept {
+    const Tile tile = world.GetTile(wx, y);
+    if (tile.backwall != BlockType::kAir) {
+        return true;
     }
-    return BlockType::kAir;
+    if (y > 0 && IsSolidOpaque(world.GetTile(wx, y - 1).foreground)) {
+        return true;
+    }
+    return IsSolidOpaque(world.GetTile(wx - 1, y).foreground) ||
+           IsSolidOpaque(world.GetTile(wx + 1, y).foreground);
 }
 
 float WrapFloatX(float x, int world_width) noexcept {
@@ -115,24 +137,43 @@ const char* HeldItemName(HeldItem item) noexcept {
             return "Dirt Block";
         case HeldItem::kPlaceStone:
             return "Stone Block";
+        case HeldItem::kPlaceGlass:
+            return "Glass";
+        case HeldItem::kPlaceTorch:
+            return "Torch";
+        case HeldItem::kPlacePlatform:
+            return "Platform";
     }
     return "Unknown";
 }
 
 ToolMatch EvaluateToolMatch(HeldItem item,
                             Tile target_tile,
-                            bool hit_foreground) noexcept {
-    if (IsPlaceItem(item)) {
+                            bool hit_foreground,
+                            bool backwall_exposed) noexcept {
+    if (IsPlaceForegroundItem(item)) {
         return IsSolidOpaque(target_tile.foreground) ? ToolMatch::kWrong
                                                      : ToolMatch::kNeutral;
+    }
+    if (item == HeldItem::kPlaceTorch) {
+        return (!IsSolidOpaque(target_tile.foreground) &&
+                target_tile.midground == MidgroundType::kNone)
+                   ? ToolMatch::kNeutral
+                   : ToolMatch::kWrong;
     }
 
     BlockType target = BlockType::kAir;
     if (hit_foreground && IsSolidOpaque(target_tile.foreground)) {
         target = target_tile.foreground;
     } else if (!IsSolidOpaque(target_tile.foreground) &&
+               target_tile.midground != MidgroundType::kNone) {
+        return ToolMatch::kNeutral;
+    } else if (!IsSolidOpaque(target_tile.foreground) &&
                target_tile.backwall != BlockType::kAir &&
                item != HeldItem::kHand) {
+        if (!backwall_exposed) {
+            return ToolMatch::kWrong;
+        }
         target = target_tile.backwall;
     } else {
         return ToolMatch::kNeutral;
@@ -222,21 +263,33 @@ bool Worker::QueueOrToggleTile(const World& world,
     action.y = y;
     action.item = held_item_;
 
-    if (IsPlaceItem(held_item_)) {
+    if (IsPlaceForegroundItem(held_item_)) {
         if (IsSolidOpaque(tile.foreground)) {
             return false;
         }
         action.type = ActionType::kPlaceForeground;
         action.place_block = PlaceBlockForItem(held_item_);
+    } else if (held_item_ == HeldItem::kPlaceTorch) {
+        if (IsSolidOpaque(tile.foreground) ||
+            tile.midground != MidgroundType::kNone ||
+            !HasTorchAnchor(world, wx, y)) {
+            return false;
+        }
+        action.type = ActionType::kPlaceMidground;
+        action.place_midground = MidgroundType::kTorch;
     } else if (hit_foreground && IsSolidOpaque(tile.foreground)) {
         if (tile.foreground == BlockType::kMagma) {
             return false;
         }
         action.type = ActionType::kMineForeground;
     } else if (!IsSolidOpaque(tile.foreground) &&
+               tile.midground != MidgroundType::kNone &&
+               held_item_ != HeldItem::kHand) {
+        action.type = ActionType::kMineForeground;
+    } else if (!IsSolidOpaque(tile.foreground) &&
                tile.backwall != BlockType::kAir &&
                held_item_ != HeldItem::kHand) {
-        if (tile.backwall == BlockType::kMagma) {
+        if (!world.CanMineBackwall(wx, y)) {
             return false;
         }
         action.type = ActionType::kMineBackwall;
@@ -311,7 +364,6 @@ void Worker::Update(World& world, float dt) {
             return;
         }
 
-        // Arrived at path end: either finish move or execute block action.
         const QueuedAction front = queue_.front();
         if (front.type == ActionType::kMove) {
             queue_.pop_front();
@@ -422,15 +474,21 @@ bool Worker::TryStartFrontAction(const World& world) {
     } else {
         const Tile tile = world.GetTile(front.x, front.y);
         if (front.type == ActionType::kMineForeground &&
-            !IsSolidOpaque(tile.foreground)) {
+            !IsSolidOpaque(tile.foreground) &&
+            tile.midground == MidgroundType::kNone) {
             return false;
         }
         if (front.type == ActionType::kMineBackwall &&
-            (IsSolidOpaque(tile.foreground) || tile.backwall == BlockType::kAir)) {
+            !world.CanMineBackwall(front.x, front.y)) {
             return false;
         }
         if (front.type == ActionType::kPlaceForeground &&
             IsSolidOpaque(tile.foreground)) {
+            return false;
+        }
+        if (front.type == ActionType::kPlaceMidground &&
+            (IsSolidOpaque(tile.foreground) ||
+             tile.midground != MidgroundType::kNone)) {
             return false;
         }
 
@@ -438,10 +496,14 @@ bool Worker::TryStartFrontAction(const World& world) {
             (front.type == ActionType::kPlaceForeground);
         path = FindPathToInteract(world, start, target, avoid_overlap);
 
-        if (front.type == ActionType::kPlaceForeground) {
+        if (front.type == ActionType::kPlaceForeground ||
+            front.type == ActionType::kPlaceMidground) {
             action_duration_ = kPlaceDurationSec;
         } else if (front.type == ActionType::kMineForeground) {
-            action_duration_ = ComputeMineDuration(front.item, tile.foreground);
+            action_duration_ =
+                IsSolidOpaque(tile.foreground)
+                    ? ComputeMineDuration(front.item, tile.foreground)
+                    : 0.22F;
         } else {
             action_duration_ = ComputeMineDuration(front.item, tile.backwall);
         }
@@ -462,16 +524,21 @@ bool Worker::TryStartFrontAction(const World& world) {
 
 void Worker::ExecuteCompletedAction(World& world, const QueuedAction& action) {
     const Tile tile = world.GetTile(action.x, action.y);
+    bool changed = false;
+
     if (action.type == ActionType::kMineForeground) {
         if (IsSolidOpaque(tile.foreground) &&
             tile.foreground != BlockType::kMagma) {
             world.SetForeground(action.x, action.y, BlockType::kAir);
+            changed = true;
+        } else if (tile.midground != MidgroundType::kNone) {
+            world.SetMidground(action.x, action.y, MidgroundType::kNone);
+            changed = true;
         }
     } else if (action.type == ActionType::kMineBackwall) {
-        if (!IsSolidOpaque(tile.foreground) &&
-            tile.backwall != BlockType::kAir &&
-            tile.backwall != BlockType::kMagma) {
+        if (world.CanMineBackwall(action.x, action.y)) {
             world.SetBackwall(action.x, action.y, BlockType::kAir);
+            changed = true;
         }
     } else if (action.type == ActionType::kPlaceForeground) {
         const int wx = world.WrapX(TileX());
@@ -480,8 +547,22 @@ void Worker::ExecuteCompletedAction(World& world, const QueuedAction& action) {
             (action.x == wx && (action.y == wy || action.y == wy + 1));
         if (!overlaps_worker && !IsSolidOpaque(tile.foreground) &&
             action.place_block != BlockType::kAir) {
-            world.SetForeground(action.x, action.y, action.place_block);
+            world.PlaceSolidBlockWithBackwall(
+                action.x, action.y, action.place_block);
+            changed = true;
         }
+    } else if (action.type == ActionType::kPlaceMidground) {
+        if (!IsSolidOpaque(tile.foreground) &&
+            tile.midground == MidgroundType::kNone &&
+            action.place_midground != MidgroundType::kNone &&
+            HasTorchAnchor(world, action.x, action.y)) {
+            world.SetMidground(action.x, action.y, action.place_midground);
+            changed = true;
+        }
+    }
+
+    if (changed) {
+        UpdateLightingRegion(world, action.x, action.y);
     }
 }
 

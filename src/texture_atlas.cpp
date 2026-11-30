@@ -179,6 +179,38 @@ PixelRgba PaintTilePixel(AtlasTile tile, int px, int py) noexcept {
             const int noise = static_cast<int>(h % 21U) - 10;
             return Vary(PixelRgba{224, 72, 16, 255}, noise);
         }
+
+        case AtlasTile::kGlass: {
+            const bool border =
+                (px == 0 || px == 15 || py == 0 || py == 15);
+            const bool streak = ((px - py) == 2 || (px - py) == -5);
+            if (border) {
+                return PixelRgba{198, 232, 244, 230};
+            }
+            if (streak && px > 2 && px < 13) {
+                return PixelRgba{236, 250, 255, 190};
+            }
+            return PixelRgba{176, 224, 242, 92};
+        }
+
+        case AtlasTile::kReinforcedPlatform: {
+            const bool edge = (py <= 1 || py >= 14 || px == 0 || px == 15);
+            const bool truss =
+                ((px + py) % 6 == 0) || ((px - py + 16) % 6 == 0);
+            const bool rivet = ((px == 3 || px == 12) && (py == 4 || py == 11));
+            if (rivet) {
+                return PixelRgba{196, 204, 214, 255};
+            }
+            if (edge || truss) {
+                return PixelRgba{94, 102, 114, 255};
+            }
+            return PixelRgba{134, 142, 154, 255};
+        }
+
+        case AtlasTile::kTorchWood: {
+            const int noise = static_cast<int>(HashPixel(px, py, 241U) % 15U) - 7;
+            return Vary(PixelRgba{132, 86, 46, 255}, noise);
+        }
     }
     return PixelRgba{255, 255, 255, 255};
 }
@@ -210,7 +242,7 @@ TextureAtlasData BuildProceduralTextureAtlas() {
             static_cast<std::size_t>(atlas.height) * 4U,
         255U);
 
-    constexpr std::array<AtlasTile, 13> kTiles = {{
+    constexpr std::array<AtlasTile, 16> kTiles = {{
         AtlasTile::kWhite,
         AtlasTile::kGrassTop,
         AtlasTile::kGrassSide,
@@ -224,6 +256,9 @@ TextureAtlasData BuildProceduralTextureAtlas() {
         AtlasTile::kWater,
         AtlasTile::kBasalt,
         AtlasTile::kMagma,
+        AtlasTile::kGlass,
+        AtlasTile::kReinforcedPlatform,
+        AtlasTile::kTorchWood,
     }};
 
     for (const AtlasTile tile : kTiles) {
