@@ -24,10 +24,35 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(assimp)
 
+# Math interface kept separate from OpenGL so pure simulation tests have no GPU dependency.
+add_library(blockheads_math INTERFACE)
+target_compile_features(blockheads_math INTERFACE cxx_std_20)
+
+if(TARGET glm::glm)
+    target_link_libraries(blockheads_math INTERFACE glm::glm)
+elseif(TARGET glm::glm-header-only)
+    target_link_libraries(blockheads_math INTERFACE glm::glm-header-only)
+elseif(DEFINED GLM_INCLUDE_DIRS)
+    target_include_directories(blockheads_math INTERFACE ${GLM_INCLUDE_DIRS})
+else()
+    message(FATAL_ERROR "The GLM package was found but did not export a known CMake target or include path")
+endif()
+
+# Pure simulation library (world, terrain generation, 2.5D meshing, camera, workers).
+add_library(blockheads_sim STATIC
+    src/camera.cpp
+    src/chunk_mesh.cpp
+    src/worker.cpp
+    src/world.cpp
+    src/world_generator.cpp
+)
+target_include_directories(blockheads_sim PUBLIC src)
+target_link_libraries(blockheads_sim PUBLIC blockheads_math)
+
 # Link this target from game targets to use OpenGL, GLEW, GLM, and Assimp.
 add_library(blockheads_graphics_dependencies INTERFACE)
 target_compile_features(blockheads_graphics_dependencies INTERFACE cxx_std_20)
-target_link_libraries(blockheads_graphics_dependencies INTERFACE OpenGL::GL)
+target_link_libraries(blockheads_graphics_dependencies INTERFACE blockheads_math OpenGL::GL)
 
 if(TARGET GLEW::GLEW)
     target_link_libraries(blockheads_graphics_dependencies INTERFACE GLEW::GLEW)
@@ -37,16 +62,6 @@ elseif(TARGET GLEW::glew_s)
     target_link_libraries(blockheads_graphics_dependencies INTERFACE GLEW::glew_s)
 else()
     message(FATAL_ERROR "The GLEW package was found but did not export a known CMake target")
-endif()
-
-if(TARGET glm::glm)
-    target_link_libraries(blockheads_graphics_dependencies INTERFACE glm::glm)
-elseif(TARGET glm::glm-header-only)
-    target_link_libraries(blockheads_graphics_dependencies INTERFACE glm::glm-header-only)
-elseif(DEFINED GLM_INCLUDE_DIRS)
-    target_include_directories(blockheads_graphics_dependencies INTERFACE ${GLM_INCLUDE_DIRS})
-else()
-    message(FATAL_ERROR "The GLM package was found but did not export a known CMake target or include path")
 endif()
 
 # Assimp exports assimp::assimp in current releases; support the plain
@@ -62,10 +77,18 @@ endif()
 add_executable(blockheads
     src/main.cpp
     src/game.cpp
+    src/input.cpp
     src/renderer.cpp
     src/shader.cpp
-    src/world.cpp
-    src/worker.cpp
 )
 target_include_directories(blockheads PRIVATE src)
-target_link_libraries(blockheads PRIVATE blockheads_graphics_dependencies glfw)
+target_link_libraries(blockheads PRIVATE blockheads_sim blockheads_graphics_dependencies glfw)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(blockheads_world_tests
+        tests/world_tests.cpp
+    )
+    target_link_libraries(blockheads_world_tests PRIVATE blockheads_sim)
+    add_test(NAME blockheads_world_tests COMMAND blockheads_world_tests)
+endif()

@@ -18,7 +18,7 @@ Use C++20 and follow the Google C++ Style Guide. Use `#ifndef`/`#define` include
 
 ## Testing Guidelines
 
-There is no test framework or existing test suite yet. Add tests as tooling is introduced, prioritizing deterministic world-generation, block/world operations, and worker-task logic where those systems are implemented. Document the command contributors should use to run the suite, and do not claim coverage requirements until the project defines them.
+Deterministic simulation tests live under `tests/` (`tests/world_tests.cpp`) and are registered with CTest against the `blockheads_sim` target (no OpenGL context required). Run the suite with `ctest --test-dir build --output-on-failure`. Prioritize deterministic world-generation, block/world operations, meshing, camera math, and worker-task logic as systems are added, and do not claim coverage requirements until the project defines them.
 
 ## Commit and Pull Request Guidelines
 

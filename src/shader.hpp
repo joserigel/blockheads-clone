@@ -2,6 +2,7 @@
 #define BLOCKHEADS_SRC_SHADER_HPP_
 
 #include <glm/mat4x4.hpp>
+#include <glm/vec4.hpp>
 
 #include <string_view>
 
@@ -20,6 +21,8 @@ public:
     bool Compile(std::string_view vertex_source,
                  std::string_view fragment_source) noexcept;
     void Use() const noexcept;
+    void SetInt(const char* name, int value) const noexcept;
+    void SetVec4(const char* name, const glm::vec4& value) const noexcept;
     void SetMat4(const char* name, const glm::mat4& value) const noexcept;
     void Reset() noexcept;
     bool IsValid() const noexcept;

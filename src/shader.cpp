@@ -117,6 +117,26 @@ void Shader::Use() const noexcept {
     }
 }
 
+void Shader::SetInt(const char* name, int value) const noexcept {
+    if (program_id_ == 0) {
+        return;
+    }
+    const GLint location = glGetUniformLocation(program_id_, name);
+    if (location >= 0) {
+        glUniform1i(location, value);
+    }
+}
+
+void Shader::SetVec4(const char* name, const glm::vec4& value) const noexcept {
+    if (program_id_ == 0) {
+        return;
+    }
+    const GLint location = glGetUniformLocation(program_id_, name);
+    if (location >= 0) {
+        glUniform4fv(location, 1, glm::value_ptr(value));
+    }
+}
+
 void Shader::SetMat4(const char* name, const glm::mat4& value) const noexcept {
     if (program_id_ == 0) {
         return;

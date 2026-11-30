@@ -12,10 +12,19 @@ The project targets full gameplay parity with *The Blockheads* (2.5D cylindrical
 
 ## Development
 
-The C++ entry point is `src/main.cpp`. The current source tree separates game
-startup, rendering, shaders, world data, and worker state into focused modules.
-GLFW opens an 800×600 OpenGL 3.3 Core window using GLEW and GLM to render a
-rotating placeholder block.
+The C++ entry point is `src/main.cpp`. The current source tree separates pure
+simulation (`world`, `world_generator`, `chunk_mesh`, `camera`, `worker`) from
+OpenGL rendering and GLFW input (`renderer`, `shader`, `input`, `game`).
+Launching the binary opens an 800×600 OpenGL 3.3 Core window rendering a
+2.5D cylindrical wrap-around world slice with smooth pan/zoom into full-world
+Map View.
+
+### Controls (Phase 1)
+
+- **Pan:** `W`/`A`/`S`/`D`, Arrow keys, or click-and-drag with the mouse
+- **Zoom (Gameplay ↔ Map View):** Mouse scroll wheel, `+`/`-`
+- **Recenter at Spawn:** `C` or `Home`
+- **Exit:** `Esc`
 
 Install the system dependencies first. On Ubuntu or Debian:
 
@@ -29,6 +38,7 @@ are provided by the system packages:
 ```sh
 cmake -S . -B build
 cmake --build build
+ctest --test-dir build --output-on-failure
 ./build/blockheads
 ```
 
@@ -41,5 +51,6 @@ pacman -S --noconfirm --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-g
 ```powershell
 cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=C:/msys64/ucrt64/bin/g++.exe -DCMAKE_PREFIX_PATH=C:/msys64/ucrt64 -DFETCHCONTENT_TRY_FIND_PACKAGE_MODE=ALWAYS
 cmake --build build
+ctest --test-dir build --output-on-failure
 .\build\blockheads.exe
 ```

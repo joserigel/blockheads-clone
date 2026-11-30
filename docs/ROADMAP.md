@@ -32,13 +32,13 @@ assets/                 # Textures/atlases, shaders, fonts, 3D models (Assimp), 
 * CMake C++20 build with OpenGL 3.3 Core, GLFW, GLEW, GLM, and Assimp.
 * RAII `Shader` wrapper and minimal VAO/VBO pipeline rendering a rotating 3D grass/dirt cube.
 
-### Phase 1 — 2.5D Chunked World, Terrain Slice & Camera *(Next: Step 4)*
+### Phase 1 — 2.5D Chunked World, Terrain Slice & Camera *(Done)*
 * **World Data:** Implement 3-layer tiles (Foreground, Mid-ground, Backwall), `32×32` chunk storage, and cylindrical horizontal wrap-around (`wrapX`).
 * **Starter Generator:** Deterministic layered terrain (air, grass, dirt, stone, magma floor) for quick visual iteration.
 * **2.5D Meshing & Renderer:** Batched chunk meshing with hidden-face culling and subtle 3D depth bevels for foreground vs. recessed backwall planes.
 * **Camera & Input:** Mouse-drag / WASD panning, smooth scroll-wheel zoom all the way out to **Map View** (pixelated tiles, full vertical slice), and unit tests in `tests/` for wrap-around coordinates and world generation.
 
-### Phase 2 — Tile Picking, Action Queue & First Blockhead
+### Phase 2 — Tile Picking, Action Queue & First Blockhead *(Next)*
 * **World Picking:** Screen-to-tile raycasting across the 2.5D projection, distinguishing foreground vs. backwall targets and drawing Green/White/Red tool-match outlines.
 * **Worker & Queue:** Implement the first Blockhead with click-to-queue commands (move, mine, place), click-queued-tile cancellation, and spinning-gears pathfinding indicator.
 * **Pathfinding:** Grid A* with cylindrical wrap-around, 1-block auto-stepping, and bare-backwall vertical climbing.
