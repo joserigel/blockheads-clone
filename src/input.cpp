@@ -79,6 +79,16 @@ void Input::Update(Camera& camera, float dt, bool block_scroll_zoom) noexcept {
     }
     help_key_was_down_ = help_down;
 
+    if (PollEdgeTrigger(window_, GLFW_KEY_F2, camera_mode_was_down_)) {
+        camera_mode_requested_ = true;
+    }
+    if (PollEdgeTrigger(window_, GLFW_KEY_F5, save_was_down_)) {
+        save_requested_ = true;
+    }
+    if (PollEdgeTrigger(window_, GLFW_KEY_F9, load_was_down_)) {
+        load_requested_ = true;
+    }
+
     if (PollEdgeTrigger(window_, GLFW_KEY_Q, basket_cycle_key_was_down_)) {
         basket_cycle_requested_ = true;
     }
@@ -358,6 +368,24 @@ bool Input::ConsumeInventoryToggle() noexcept {
 bool Input::ConsumeHelpToggle() noexcept {
     const bool r = help_toggle_requested_;
     help_toggle_requested_ = false;
+    return r;
+}
+
+bool Input::ConsumeCameraModeToggle() noexcept {
+    const bool r = camera_mode_requested_;
+    camera_mode_requested_ = false;
+    return r;
+}
+
+bool Input::ConsumeSaveRequest() noexcept {
+    const bool r = save_requested_;
+    save_requested_ = false;
+    return r;
+}
+
+bool Input::ConsumeLoadRequest() noexcept {
+    const bool r = load_requested_;
+    load_requested_ = false;
     return r;
 }
 

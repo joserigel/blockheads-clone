@@ -48,9 +48,23 @@ public:
     void RemoveSign(const World& world, int x, int y);
     int GetClaimOwnerAt(const World& world, int x, int y) const noexcept;
 
+    void SetPortalChestAllowed(bool allowed) noexcept;
+    bool PortalChestAllowed() const noexcept;
+
+    const std::unordered_map<std::uint64_t, ContainerInventory>& Containers() const noexcept;
+    const std::unordered_map<std::uint64_t, int>& SafeOwners() const noexcept;
+    const std::unordered_map<int, ContainerInventory>& StashedSafes() const noexcept;
+    const std::unordered_map<std::uint64_t, int>& OwnershipSigns() const noexcept;
+    void RestoreState(std::unordered_map<std::uint64_t, ContainerInventory> containers,
+                      ContainerInventory portal_chest,
+                      std::unordered_map<std::uint64_t, int> safe_owners,
+                      std::unordered_map<int, ContainerInventory> stashed_safes,
+                      std::unordered_map<std::uint64_t, int> ownership_signs);
+
 private:
     static std::uint64_t PackCoord(int wrapped_x, int y) noexcept;
 
+    bool portal_chest_allowed_ = true;
     std::unordered_map<std::uint64_t, ContainerInventory> containers_;
     ContainerInventory portal_chest_;
     std::unordered_map<std::uint64_t, int> safe_owners_;

@@ -2,6 +2,7 @@
 #define BLOCKHEADS_SRC_WORKER_HPP_
 
 #include "crafting.hpp"
+#include "game_rules.hpp"
 #include "inventory.hpp"
 #include "pathfinder.hpp"
 #include "survival.hpp"
@@ -87,12 +88,19 @@ public:
     bool QueueSleepAt(const World& world, int x, int y, RestMode mode);
 
     void StartSleepOnFloor() noexcept;
-    void StartMeditate() noexcept;
+    void StartMeditate(const GameRules* rules = nullptr) noexcept;
     void WakeUp() noexcept;
     bool EatItem(ItemId food_id) noexcept;
     bool EatFirstAvailableFood() noexcept;
     bool QuickUseSlot(const SlotRef& ref) noexcept;
     bool IsRestingOrMeditating() const noexcept;
+
+    void ApplyStartingRules(const GameRules& rules) noexcept;
+    void SetPositionAndFacing(float x, float y, int facing_dir) noexcept;
+    void SetPaintState(std::uint8_t color, int uses) noexcept;
+    void SetAppearancePreset(int preset) noexcept;
+    int AppearancePreset() const noexcept;
+    SpawnLocation PortalLocation() const noexcept;
 
     void ClearQueue() noexcept;
     void Update(World& world,
@@ -100,7 +108,8 @@ public:
                 bool is_night = false,
                 float ambient_temp_c = 20.0F,
                 bool is_raining = false,
-                const PowerNetwork* power = nullptr);
+                const PowerNetwork* power = nullptr,
+                const GameRules* rules = nullptr);
 
     void SetAppearance(const WorkerAppearance& app);
     const WorkerAppearance& Appearance() const noexcept;
@@ -134,21 +143,26 @@ public:
                             float wy) const noexcept;
 
 private:
-    bool TryStartFrontAction(const World& world, const PowerNetwork* power);
+    bool TryStartFrontAction(const World& world,
+                             const PowerNetwork* power,
+                             const GameRules* rules);
     void ExecuteCompletedAction(World& world,
                                 QueuedAction& action,
-                                const PowerNetwork* power);
+                                const PowerNetwork* power,
+                                const GameRules* rules);
     void RunAutonomousAiStep(World& world);
     void GrantMineDrops(const World& world,
                         int x,
                         int y,
                         BlockType block,
                         MidgroundType midground,
-                        ItemId tool);
+                        ItemId tool,
+                        const GameRules* rules);
     SurvivalContext BuildSurvivalContext(const World& world,
                                          bool is_night,
                                          float ambient_temp_c,
-                                         bool is_raining) const noexcept;
+                                         bool is_raining,
+                                         const GameRules* rules) const noexcept;
 
     bool initialized_ = false;
     bool consume_inventory_ = true;

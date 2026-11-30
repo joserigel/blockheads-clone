@@ -486,6 +486,186 @@ void AppendWorkerMesh(std::vector<BlockVertex>& out,
     }
 }
 
+void AppendFloraMesh(std::vector<BlockVertex>& out,
+                     const World& world,
+                     const Camera& camera,
+                     const EcosystemManager& eco) {
+    const float denom = static_cast<float>(kMaxLightLevel);
+    for (const TreeInstance& t : eco.Trees()) {
+        if (!t.alive) {
+            continue;
+        }
+        const float rx = WrappedRenderX(static_cast<float>(t.x) + 0.5F,
+                                        camera.CenterX(), world.Width());
+        const float ry = static_cast<float>(t.y);
+        const float sky_l = static_cast<float>(world.GetSkyLight(t.x, t.y)) / denom;
+        const float blk_l =
+            std::max(0.10F, static_cast<float>(world.GetBlockLight(t.x, t.y)) / denom);
+        const TreeSpeciesInfo& info = GetTreeSpeciesInfo(t.species);
+        const float scale = (0.35F + 0.65F * t.growth) * t.genetics.max_size;
+        const float trunk_h = 2.6F * scale;
+        const ColorRgb trunk_col{info.trunk_rgb[0], info.trunk_rgb[1], info.trunk_rgb[2]};
+        const ColorRgb can_col{info.canopy_rgb[0], info.canopy_rgb[1], info.canopy_rgb[2]};
+        AppendBox25D(out, rx - 0.14F, ry, -0.78F, rx + 0.14F, ry + trunk_h, -0.44F,
+                     trunk_col, sky_l, blk_l);
+        if (t.growth >= 0.45F) {
+            const float cw = 1.05F * scale;
+            const float ch = 1.25F * scale;
+            AppendBox25D(out, rx - cw, ry + trunk_h - 0.3F, -0.84F,
+                         rx + cw, ry + trunk_h + ch, -0.32F,
+                         can_col, sky_l, blk_l);
+            if (t.fruit_count > 0) {
+                const ItemInfo& fi = GetItemInfo(info.fruit_item);
+                const ColorRgb fcol{fi.icon_r, fi.icon_g, fi.icon_b};
+                AppendFrontQuad(out, rx - 0.48F, ry + trunk_h + 0.15F,
+                                rx - 0.28F, ry + trunk_h + 0.35F, -0.28F,
+                                fcol, sky_l, blk_l);
+                if (t.fruit_count >= 2) {
+                    AppendFrontQuad(out, rx + 0.22F, ry + trunk_h + 0.35F,
+                                    rx + 0.42F, ry + trunk_h + 0.55F, -0.28F,
+                                    fcol, sky_l, blk_l);
+                }
+            }
+        }
+    }
+
+    for (const CropInstance& c : eco.Crops()) {
+        if (!c.alive) {
+            continue;
+        }
+        const float rx = WrappedRenderX(static_cast<float>(c.x) + 0.5F,
+                                        camera.CenterX(), world.Width());
+        const float ry = static_cast<float>(c.y);
+        const CropSpeciesInfo& info = GetCropSpeciesInfo(c.species);
+        const float sky_l =
+            info.emits_glow ? -1.0F
+                            : static_cast<float>(world.GetSkyLight(c.x, c.y)) / denom;
+        const float blk_l =
+            info.emits_glow ? 1.0F
+                            : std::max(0.10F,
+                                       static_cast<float>(world.GetBlockLight(c.x, c.y)) / denom);
+        const float h = 0.28F + 0.52F * c.growth * c.genetics.max_size;
+        const ColorRgb stem{0.24F, 0.62F, 0.24F};
+        const ColorRgb head{info.color_rgb[0], info.color_rgb[1], info.color_rgb[2]};
+        AppendFrontQuad(out, rx - 0.08F, ry, rx + 0.08F, ry + h, -0.62F,
+                        stem, sky_l, blk_l);
+        if (c.growth >= 0.65F) {
+            AppendFrontQuad(out, rx - 0.20F, ry + h * 0.68F,
+                            rx + 0.20F, ry + h + 0.12F, -0.58F,
+                            head, sky_l, blk_l);
+        }
+    }
+
+    for (const TulipInstance& tl : eco.Tulips()) {
+        if (!tl.alive) {
+            continue;
+        }
+        const float rx = WrappedRenderX(static_cast<float>(tl.x) + 0.5F,
+                                        camera.CenterX(), world.Width());
+        const float ry = static_cast<float>(tl.y);
+        const float sky_l = static_cast<float>(world.GetSkyLight(tl.x, tl.y)) / denom;
+        const float blk_l =
+            std::max(0.12F, static_cast<float>(world.GetBlockLight(tl.x, tl.y)) / denom);
+        const auto c1 = TulipColorRgb(tl.genetics.primary);
+        const auto c2 = TulipColorRgb(tl.genetics.secondary);
+        AppendFrontQuad(out, rx - 0.05F, ry, rx + 0.05F, ry + 0.45F, -0.58F,
+                        ColorRgb{0.20F, 0.68F, 0.24F}, sky_l, blk_l);
+        AppendFrontQuad(out, rx - 0.16F, ry + 0.42F, rx + 0.02F, ry + 0.66F, -0.54F,
+                        ColorRgb{c1[0], c1[1], c1[2]}, sky_l, blk_l);
+        AppendFrontQuad(out, rx + 0.00F, ry + 0.42F, rx + 0.16F, ry + 0.66F, -0.54F,
+                        ColorRgb{c2[0], c2[1], c2[2]}, sky_l, blk_l);
+    }
+}
+
+void AppendCreatureMesh(std::vector<BlockVertex>& out,
+                        const World& world,
+                        const Camera& camera,
+                        const CreatureInstance& c) {
+    const float cx = WrappedRenderX(c.x, camera.CenterX(), world.Width());
+    const float cy = c.y;
+    const int wx = world.WrapX(static_cast<int>(std::floor(c.x)));
+    const int wy = std::clamp(static_cast<int>(std::floor(cy)), 0, world.Height() - 1);
+    const float denom = static_cast<float>(kMaxLightLevel);
+    const float sky_l = static_cast<float>(world.GetSkyLight(wx, wy)) / denom;
+    const float blk_l =
+        std::max(0.12F, static_cast<float>(world.GetBlockLight(wx, wy)) / denom);
+
+    ColorRgb body{0.76F, 0.64F, 0.48F};
+    float w = 0.34F;
+    float h = 0.68F;
+    switch (c.type) {
+        case CreatureType::kDodo: {
+            const float tint =
+                static_cast<float>(static_cast<int>(c.dodo_variant)) / 16.0F;
+            body = ColorRgb{0.58F + 0.35F * tint, 0.48F + 0.22F * (1.0F - tint), 0.36F + 0.50F * tint};
+            w = 0.28F;
+            h = 0.60F;
+            break;
+        }
+        case CreatureType::kDonkey:
+        case CreatureType::kUnicorn: {
+            const float cf = static_cast<float>(c.equine_color) / 11.0F;
+            body = (c.type == CreatureType::kUnicorn)
+                       ? ColorRgb{0.96F, 0.90F, 0.98F}
+                       : ColorRgb{0.42F + 0.46F * cf, 0.32F + 0.44F * (1.0F - cf), 0.24F + 0.58F * cf};
+            w = 0.46F;
+            h = 0.95F;
+            break;
+        }
+        case CreatureType::kYak:
+            body = c.shaved ? ColorRgb{0.46F, 0.34F, 0.26F} : ColorRgb{0.82F, 0.78F, 0.70F};
+            w = 0.54F;
+            h = 1.05F;
+            break;
+        case CreatureType::kDropbear:
+            body = ColorRgb{0.44F, 0.38F, 0.34F};
+            w = 0.32F;
+            h = 0.72F;
+            break;
+        case CreatureType::kScorpion:
+            body = ColorRgb{0.32F, 0.20F, 0.14F};
+            w = 0.40F;
+            h = 0.42F;
+            break;
+        case CreatureType::kFish:
+            body = ColorRgb{0.96F, 0.62F, 0.24F};
+            w = 0.28F;
+            h = 0.32F;
+            break;
+        case CreatureType::kShark:
+            body = ColorRgb{0.46F, 0.54F, 0.64F};
+            w = 0.62F;
+            h = 0.58F;
+            break;
+        case CreatureType::kCaveTroll:
+            body = ColorRgb{0.46F, 0.64F, 0.58F};
+            w = 0.64F;
+            h = 1.85F;
+            break;
+        default:
+            break;
+    }
+
+    AppendBox25D(out, cx - w, cy + 0.14F, -0.58F, cx + w, cy + h, -0.22F,
+                 body, sky_l, blk_l);
+    // Legs or fins.
+    AppendBox25D(out, cx - w * 0.75F, cy, -0.54F, cx - w * 0.40F, cy + 0.20F, -0.26F,
+                 ColorRgb{body.r * 0.68F, body.g * 0.68F, body.b * 0.68F}, sky_l, blk_l);
+    AppendBox25D(out, cx + w * 0.40F, cy, -0.54F, cx + w * 0.75F, cy + 0.20F, -0.26F,
+                 ColorRgb{body.r * 0.68F, body.g * 0.68F, body.b * 0.68F}, sky_l, blk_l);
+
+    if (c.type == CreatureType::kUnicorn) {
+        // Shining Unicorn horn & sparkle.
+        AppendFrontQuad(out, cx + c.facing * w - 0.04F, cy + h,
+                        cx + c.facing * w + 0.08F, cy + h + 0.36F, -0.18F,
+                        ColorRgb{0.98F, 0.90F, 0.36F}, -1.0F, 1.0F);
+    }
+    if (c.tamed) {
+        AppendFrontQuad(out, cx - 0.08F, cy + h + 0.16F, cx + 0.08F, cy + h + 0.30F,
+                        -0.14F, ColorRgb{0.96F, 0.28F, 0.46F}, -1.0F, 1.0F);
+    }
+}
+
 }  // namespace
 
 Renderer::~Renderer() {
@@ -597,7 +777,9 @@ void Renderer::DrawFrame(const World& world,
         RenderTranslucentWorldChunks(world, camera, sky, visible, aspect);
     }
 
-    RenderHudOverlay(world, worker, hud, clock, time_scale, hud_ctx);
+    if (!hud_ctx.camera_mode) {
+        RenderHudOverlay(world, worker, hud, clock, time_scale, hud_ctx);
+    }
     glfwSwapBuffers(window_);
 }
 
@@ -878,6 +1060,15 @@ void Renderer::RenderEntitiesAndOverlays(const World& world,
         AppendWorkerMesh(vertices, wx_ren, w.PosY(), w, w_sky, w_blk);
     };
 
+    if (hud_ctx.ecosystem != nullptr) {
+        AppendFloraMesh(vertices, world, camera, *hud_ctx.ecosystem);
+        for (const CreatureInstance& c : hud_ctx.ecosystem->Creatures()) {
+            if (c.alive && !c.caged) {
+                AppendCreatureMesh(vertices, world, camera, c);
+            }
+        }
+    }
+
     if (hud_ctx.workers != nullptr) {
         for (const Worker& w : hud_ctx.workers->All()) {
             draw_one_worker(w);
@@ -886,44 +1077,46 @@ void Renderer::RenderEntitiesAndOverlays(const World& world,
         draw_one_worker(worker);
     }
 
-    const auto& queue = worker.Queue();
-    for (std::size_t i = 0; i < queue.size(); ++i) {
-        const QueuedAction& action = queue[i];
-        const float rx = WrappedRenderX(static_cast<float>(action.x) + 0.5F,
-                                        camera.CenterX(),
-                                        world.Width()) -
-                         0.5F;
-        const float ry = static_cast<float>(action.y);
-        const float z =
-            (action.type == ActionType::kMineBackwall) ? -0.97F : 0.02F;
-        AppendTileOutline(
-            vertices, rx, ry, z, 0.07F, ActionQueueColor(action.type));
+    if (!hud_ctx.camera_mode) {
+        const auto& queue = worker.Queue();
+        for (std::size_t i = 0; i < queue.size(); ++i) {
+            const QueuedAction& action = queue[i];
+            const float rx = WrappedRenderX(static_cast<float>(action.x) + 0.5F,
+                                            camera.CenterX(),
+                                            world.Width()) -
+                             0.5F;
+            const float ry = static_cast<float>(action.y);
+            const float z =
+                (action.type == ActionType::kMineBackwall) ? -0.97F : 0.02F;
+            AppendTileOutline(
+                vertices, rx, ry, z, 0.07F, ActionQueueColor(action.type));
 
-        if (i == 0 && worker.ActionProgress() > 0.0F) {
-            const float progress = worker.ActionProgress();
-            AppendFrontQuad(vertices,
-                            rx + 0.08F,
-                            ry + 1.08F,
-                            rx + 0.92F,
-                            ry + 1.22F,
-                            0.04F,
-                            ColorRgb{0.12F, 0.12F, 0.14F});
-            AppendFrontQuad(vertices,
-                            rx + 0.10F,
-                            ry + 1.10F,
-                            rx + 0.10F + 0.80F * progress,
-                            ry + 1.20F,
-                            0.05F,
-                            ColorRgb{0.98F, 0.82F, 0.22F});
+            if (i == 0 && worker.ActionProgress() > 0.0F) {
+                const float progress = worker.ActionProgress();
+                AppendFrontQuad(vertices,
+                                rx + 0.08F,
+                                ry + 1.08F,
+                                rx + 0.92F,
+                                ry + 1.22F,
+                                0.04F,
+                                ColorRgb{0.12F, 0.12F, 0.14F});
+                AppendFrontQuad(vertices,
+                                rx + 0.10F,
+                                ry + 1.10F,
+                                rx + 0.10F + 0.80F * progress,
+                                ry + 1.20F,
+                                0.05F,
+                                ColorRgb{0.98F, 0.82F, 0.22F});
+            }
         }
-    }
 
-    if (overlay.show_hover && overlay.hovered_tile.valid) {
-        const float hx = static_cast<float>(overlay.hovered_tile.unwrapped_x);
-        const float hy = static_cast<float>(overlay.hovered_tile.y);
-        const float hz = overlay.hovered_tile.hit_foreground ? 0.03F : -0.96F;
-        AppendTileOutline(
-            vertices, hx, hy, hz, 0.08F, ToolMatchColor(overlay.hover_match));
+        if (overlay.show_hover && overlay.hovered_tile.valid) {
+            const float hx = static_cast<float>(overlay.hovered_tile.unwrapped_x);
+            const float hy = static_cast<float>(overlay.hovered_tile.y);
+            const float hz = overlay.hovered_tile.hit_foreground ? 0.03F : -0.96F;
+            AppendTileOutline(
+                vertices, hx, hy, hz, 0.08F, ToolMatchColor(overlay.hover_match));
+        }
     }
 
     // Weather precipitation particles (Rain streaks / Snowflakes) above surface.

@@ -106,10 +106,14 @@ SurvivalStepResult UpdateSurvival(SurvivalStats& stats,
         return result;
     }
 
+    if (stats.chilli_warmth_timer > 0.0F) {
+        stats.chilli_warmth_timer = std::max(0.0F, stats.chilli_warmth_timer - dt);
+    }
+
     // Air bar (underwater or space).
     if (ctx.submerged || ctx.in_space) {
         stats.air = std::max(0.0F, stats.air - 7.5F * dt);
-        if (stats.air <= 0.0F) {
+        if (stats.air <= 0.0F && !ctx.infinite_health) {
             stats.health = std::max(0.0F, stats.health - 12.0F * dt);
         }
     } else {
@@ -127,7 +131,7 @@ SurvivalStepResult UpdateSurvival(SurvivalStats& stats,
         }
     } else if (stats.rest_mode != RestMode::kAwake) {
         // Sleeping in bed or on floor recovers energy at 1x/2x/5x/25x.
-        if (ctx.has_fullness_artifact) {
+        if (ctx.has_fullness_artifact || !ctx.hunger_enabled) {
             stats.hunger = std::min(100.0F, stats.hunger + 5.0F * dt);
         } else {
             const float hunger_drain = 0.025F;
@@ -148,7 +152,7 @@ SurvivalStepResult UpdateSurvival(SurvivalStats& stats,
         }
     } else {
         // Awake: continuous hunger drain + activity energy drain.
-        if (ctx.has_fullness_artifact) {
+        if (ctx.has_fullness_artifact || !ctx.hunger_enabled) {
             stats.hunger = std::min(100.0F, stats.hunger + 5.0F * dt);
         } else {
             const float hunger_rate = ctx.is_working ? 0.14F : 0.06F;
@@ -185,7 +189,10 @@ SurvivalStepResult UpdateSurvival(SurvivalStats& stats,
     }
 
     // Extreme cold & heat stress modulated by clothing warmth and shelter/heat.
-    float effective_temp = ctx.ambient_temp_c + ctx.clothing_warmth * 14.0F;
+    float effective_temp =
+        ctx.ambient_temp_c + ctx.clothing_warmth * 14.0F +
+        (stats.chilli_warmth_timer > 0.0F ? 10.0F : 0.0F) +
+        ctx.chilli_warmth_bonus_c;
     if (ctx.near_heat) {
         effective_temp = std::max(effective_temp, 20.0F);
     }
@@ -196,7 +203,7 @@ SurvivalStepResult UpdateSurvival(SurvivalStats& stats,
     if (effective_temp < 6.0F) {
         const float cold_penalty = std::min(42.0F, (6.0F - effective_temp) * 1.4F);
         env_target -= cold_penalty;
-        if (effective_temp < -10.0F) {
+        if (effective_temp < -10.0F && !ctx.infinite_health) {
             stats.health = std::max(
                 0.0F, stats.health - (std::abs(effective_temp + 10.0F) * 0.12F) * dt);
         }
@@ -204,7 +211,7 @@ SurvivalStepResult UpdateSurvival(SurvivalStats& stats,
         const float heat_penalty =
             std::min(40.0F, (ctx.ambient_temp_c - 42.0F) * 1.2F);
         env_target -= heat_penalty;
-        if (ctx.ambient_temp_c > 52.0F) {
+        if (ctx.ambient_temp_c > 52.0F && !ctx.infinite_health) {
             stats.health = std::max(
                 0.0F, stats.health - ((ctx.ambient_temp_c - 52.0F) * 0.18F) * dt);
         }
@@ -220,8 +227,12 @@ SurvivalStepResult UpdateSurvival(SurvivalStats& stats,
     stats.environment = std::clamp(stats.environment + env_step, 0.0F, 100.0F);
 
     // Starvation health loss.
-    if (stats.hunger <= 0.0F) {
+    if (stats.hunger <= 0.0F && ctx.hunger_enabled && !ctx.infinite_health) {
         stats.health = std::max(0.0F, stats.health - 2.5F * dt);
+    }
+
+    if (ctx.infinite_health) {
+        stats.health = 100.0F;
     }
 
     // Happiness tracks average of Hunger, Energy, and Environment, capped by Health.
@@ -230,7 +241,7 @@ SurvivalStepResult UpdateSurvival(SurvivalStats& stats,
     float target_happiness = std::min(
         stats.health,
         (stats.hunger + effective_energy + stats.environment) / 3.0F);
-    if (ctx.has_happiness_artifact) {
+    if (ctx.has_happiness_artifact || !ctx.happiness_enabled) {
         target_happiness = std::min(stats.health, 100.0F);
     }
     const float hap_delta = target_happiness - stats.happiness;
@@ -238,8 +249,11 @@ SurvivalStepResult UpdateSurvival(SurvivalStats& stats,
         stats.happiness + std::clamp(hap_delta * 0.5F * dt, -10.0F * dt, 10.0F * dt),
         0.0F,
         100.0F);
+    if (!ctx.happiness_enabled) {
+        stats.happiness = 100.0F;
+    }
 
-    if (stats.health <= 0.0F) {
+    if (stats.health <= 0.0F && !ctx.infinite_health) {
         stats.health = 0.0F;
         stats.life_state = LifeState::kDying;
         stats.death_bar = 0.0F;
@@ -256,6 +270,9 @@ bool EatFoodItem(SurvivalStats& stats, ItemId food_id) noexcept {
     stats.hunger = std::min(100.0F, stats.hunger + info.hunger_restore);
     stats.health = std::min(100.0F, stats.health + info.health_restore);
     stats.air = std::min(100.0F, stats.air + info.air_restore);
+    if (food_id == ItemId::kChilli) {
+        stats.chilli_warmth_timer = 60.0F;
+    }
     if (stats.life_state == LifeState::kDying && stats.health > 0.0F) {
         stats.life_state = LifeState::kAlive;
         stats.death_bar = 0.0F;

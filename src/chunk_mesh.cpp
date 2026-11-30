@@ -80,6 +80,8 @@ AtlasTile AtlasTileForSolidBlock(BlockType type) noexcept {
             return AtlasTile::kGemBlock;
         case BlockType::kTimeCrystalBlock:
             return AtlasTile::kTimeCrystalBlock;
+        case BlockType::kCompost:
+            return AtlasTile::kDirt;
     }
     return AtlasTile::kWhite;
 }
@@ -96,6 +98,8 @@ ColorRgb SolidBlockTint(BlockType type) noexcept {
             return ColorRgb{0.96F, 0.20F, 0.28F};
         case BlockType::kDiamondBlock:
             return ColorRgb{0.80F, 0.98F, 1.00F};
+        case BlockType::kCompost:
+            return ColorRgb{0.46F, 0.34F, 0.22F};
         default:
             return ColorRgb{1.0F, 1.0F, 1.0F};
     }
@@ -486,6 +490,44 @@ void EmitMidgroundLightFixture(std::vector<BlockVertex>& out,
         return;
     }
 
+    if (type == MidgroundType::kTradePortal) {
+        EmitFrontQuad(out, wx + 0.08F, wy, wx + 0.92F, wy + 0.18F, -0.78F,
+                      {{0.95F, 0.82F, 0.28F, 1.0F}}, 1.0F, white_uv, tile_light);
+        EmitFrontQuad(out, wx + 0.12F, wy + 0.18F, wx + 0.26F, wy + 1.45F, -0.78F,
+                      {{0.95F, 0.82F, 0.28F, 1.0F}}, 1.0F, white_uv, tile_light);
+        EmitFrontQuad(out, wx + 0.74F, wy + 0.18F, wx + 0.88F, wy + 1.45F, -0.78F,
+                      {{0.95F, 0.82F, 0.28F, 1.0F}}, 1.0F, white_uv, tile_light);
+        EmitFrontQuad(out, wx + 0.12F, wy + 1.45F, wx + 0.88F, wy + 1.68F, -0.78F,
+                      {{0.98F, 0.88F, 0.36F, 1.0F}}, 1.0F, white_uv, tile_light);
+        EmitColoredQuad(out, wx + 0.26F, wy + 0.18F, wx + 0.74F, wy + 1.45F,
+                        -0.82F, 0.22F, 0.92F, 0.82F, -1.0F, 1.0F, white_uv);
+        return;
+    }
+
+    if (type == MidgroundType::kCompostBin) {
+        EmitFrontQuad(out, wx + 0.10F, wy, wx + 0.90F, wy + 0.68F, -0.76F,
+                      {{0.78F, 0.78F, 0.78F, 1.0F}}, 1.0F, wood_uv, tile_light);
+        EmitColoredQuad(out, wx + 0.16F, wy + 0.56F, wx + 0.84F, wy + 0.74F,
+                        -0.72F, 0.34F, 0.24F, 0.14F, tile_light.sky,
+                        tile_light.block, white_uv);
+        return;
+    }
+
+    if (type == MidgroundType::kShop) {
+        EmitFrontQuad(out, wx + 0.08F, wy, wx + 0.92F, wy + 0.54F, -0.76F,
+                      {{0.90F, 0.90F, 0.90F, 1.0F}}, 1.0F, wood_uv, tile_light);
+        EmitColoredQuad(out, wx + 0.06F, wy + 0.84F, wx + 0.94F, wy + 1.08F,
+                        -0.72F, 0.92F, 0.26F, 0.26F, tile_light.sky,
+                        tile_light.block, white_uv);
+        EmitColoredQuad(out, wx + 0.26F, wy + 0.84F, wx + 0.50F, wy + 1.08F,
+                        -0.70F, 0.98F, 0.96F, 0.88F, tile_light.sky,
+                        tile_light.block, white_uv);
+        EmitColoredQuad(out, wx + 0.70F, wy + 0.84F, wx + 0.90F, wy + 1.08F,
+                        -0.70F, 0.98F, 0.96F, 0.88F, tile_light.sky,
+                        tile_light.block, white_uv);
+        return;
+    }
+
     // Workbench / Woodwork / Craft / Tool benches: sturdy table + colored tool trim.
     EmitFrontQuad(out, wx + 0.12F, wy, wx + 0.24F, wy + 0.58F, -0.76F,
                   {{0.85F, 0.85F, 0.85F, 0.85F}}, 1.0F, wood_uv, tile_light);
@@ -598,6 +640,8 @@ ColorRgb GetBlockMapColor(BlockType type) noexcept {
             return ColorRgb{0.78F, 0.96F, 1.00F};
         case BlockType::kTimeCrystalBlock:
             return ColorRgb{0.64F, 0.44F, 0.98F};
+        case BlockType::kCompost:
+            return ColorRgb{0.34F, 0.24F, 0.14F};
     }
     return ColorRgb{0.0F, 0.0F, 0.0F};
 }

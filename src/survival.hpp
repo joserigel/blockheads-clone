@@ -37,6 +37,7 @@ struct SurvivalStats {
     float death_bar = 0.0F;
     float meditation_progress = 0.0F;
     float regen_progress = 0.0F;
+    float chilli_warmth_timer = 0.0F;
     RestMode rest_mode = RestMode::kAwake;
     LifeState life_state = LifeState::kAlive;
 };
@@ -57,6 +58,10 @@ struct SurvivalContext {
     bool has_speed_artifact = false;
     bool has_move_artifact = false;
     bool has_happiness_artifact = false;
+    bool infinite_health = false;
+    bool hunger_enabled = true;
+    bool happiness_enabled = true;
+    float chilli_warmth_bonus_c = 0.0F;
 };
 
 struct SurvivalStepResult {

@@ -27,6 +27,11 @@ public:
               int center_y,
               int radius = 48);
 
+    const std::unordered_map<std::uint64_t, float>& GeneratorFuelMap() const noexcept;
+    const std::unordered_map<std::uint64_t, float>& FlywheelChargeMap() const noexcept;
+    void RestoreState(std::unordered_map<std::uint64_t, float> generator_fuel_sec,
+                      std::unordered_map<std::uint64_t, float> flywheel_charge);
+
 private:
     static std::uint64_t PackCoord(int wrapped_x, int y) noexcept;
 

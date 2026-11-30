@@ -19,13 +19,17 @@ const std::array<WorkerAppearance, kMaxBlockheads> kPresetAppearances = {{
 
 void WorkerManager::SpawnInitial(const World& world,
                                  SpawnLocation spawn,
-                                 SpawnLocation portal) {
+                                 SpawnLocation portal,
+                                 const GameRules* rules) {
     workers_.clear();
     workers_.reserve(kMaxBlockheads);
     workers_.emplace_back();
     workers_.back().SpawnAt(world, spawn.x, spawn.y);
     workers_.back().SetPortalLocation(portal);
     workers_.back().SetAppearance(kPresetAppearances[0]);
+    if (rules != nullptr) {
+        workers_.back().ApplyStartingRules(*rules);
+    }
     active_index_ = 0;
 }
 
@@ -97,7 +101,9 @@ bool WorkerManager::CanRecruitNext() const noexcept {
            inv.CountItem(fruit) >= 1;
 }
 
-bool WorkerManager::RecruitAtPortal(const World& world, SpawnLocation portal) {
+bool WorkerManager::RecruitAtPortal(const World& world,
+                                    SpawnLocation portal,
+                                    const GameRules* rules) {
     if (!CanRecruitNext()) {
         return false;
     }
@@ -118,8 +124,20 @@ bool WorkerManager::RecruitAtPortal(const World& world, SpawnLocation portal) {
     workers_.back().SetPortalLocation(portal);
     workers_.back().SetAppearance(
         kPresetAppearances[static_cast<std::size_t>(new_idx % kMaxBlockheads)]);
+    if (rules != nullptr) {
+        workers_.back().ApplyStartingRules(*rules);
+    }
     active_index_ = new_idx;
     return true;
+}
+
+void WorkerManager::RestoreWorkers(std::vector<Worker> workers, int active_index) {
+    workers_ = std::move(workers);
+    if (workers_.empty()) {
+        active_index_ = 0;
+    } else {
+        active_index_ = std::clamp(active_index, 0, Count() - 1);
+    }
 }
 
 bool WorkerManager::AllRestingOrMeditating() const noexcept {
@@ -147,7 +165,8 @@ void WorkerManager::UpdateAll(World& world,
                               float dt,
                               const SkyState& sky,
                               WeatherType weather,
-                              const PowerNetwork* power) {
+                              const PowerNetwork* power,
+                              const GameRules* rules) {
     const bool is_night = (sky.time_of_day < 0.25F || sky.time_of_day > 0.75F);
     for (Worker& w : workers_) {
         const int wx = world.WrapX(w.TileX());
@@ -158,7 +177,8 @@ void WorkerManager::UpdateAll(World& world,
                  is_night,
                  temp_c,
                  weather == WeatherType::kRain,
-                 power);
+                 power,
+                 rules);
     }
 }
 

@@ -49,6 +49,7 @@ public:
 
     void Advance(float dt_seconds, float speed_multiplier = 1.0F) noexcept;
     void SetTimeOfDay(float fraction) noexcept;
+    void SetElapsedSeconds(double seconds) noexcept;
     void ToggleDayNight() noexcept;
 
     float TimeOfDay() const noexcept;

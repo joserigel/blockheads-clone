@@ -56,6 +56,7 @@ enum class BlockType : std::uint8_t {
     kRubyBlock,
     kDiamondBlock,
     kTimeCrystalBlock,
+    kCompost,
 };
 
 constexpr bool IsSolidOpaque(BlockType type) noexcept {
@@ -136,6 +137,8 @@ constexpr const char* BlockName(BlockType type) noexcept {
             return "Diamond";
         case BlockType::kTimeCrystalBlock:
             return "Time Crystal";
+        case BlockType::kCompost:
+            return "Compost";
     }
     return "Block";
 }
@@ -188,6 +191,9 @@ enum class MidgroundType : std::uint8_t {
     kPortalChest,
     kOwnershipSign,
     kGoldenBed,
+    kTradePortal,
+    kCompostBin,
+    kShop,
 };
 
 constexpr std::uint8_t MidgroundLightRadius(MidgroundType type) noexcept {
@@ -204,6 +210,7 @@ constexpr std::uint8_t MidgroundLightRadius(MidgroundType type) noexcept {
         case MidgroundType::kSteamGenerator:
             return 10;
         case MidgroundType::kCampfire:
+        case MidgroundType::kTradePortal:
             return 12;
         case MidgroundType::kOilLantern:
             return 20;
@@ -235,6 +242,9 @@ constexpr bool IsInteractiveStation(MidgroundType type) noexcept {
         case MidgroundType::kRefinery:
         case MidgroundType::kElectricSluice:
         case MidgroundType::kEggExtractor:
+        case MidgroundType::kTradePortal:
+        case MidgroundType::kCompostBin:
+        case MidgroundType::kShop:
             return true;
         default:
             return false;
@@ -282,6 +292,9 @@ constexpr bool IsPowerConductor(MidgroundType type) noexcept {
         case MidgroundType::kRefinery:
         case MidgroundType::kElectricSluice:
         case MidgroundType::kEggExtractor:
+        case MidgroundType::kTradePortal:
+        case MidgroundType::kCompostBin:
+        case MidgroundType::kShop:
             return true;
         default:
             return false;
@@ -389,6 +402,12 @@ constexpr const char* MidgroundName(MidgroundType type) noexcept {
             return "Ownership Sign";
         case MidgroundType::kGoldenBed:
             return "Golden Bed";
+        case MidgroundType::kTradePortal:
+            return "Trade Portal";
+        case MidgroundType::kCompostBin:
+            return "Compost Bin";
+        case MidgroundType::kShop:
+            return "Shop";
     }
     return "Station";
 }
@@ -492,6 +511,7 @@ struct WorldConfig {
     float cave_density = 1.0F;
     float ore_richness = 1.0F;
     bool generate_sky_islands = true;
+    bool spawn_time_crystals = true;
 };
 
 struct SpawnLocation {
@@ -556,6 +576,12 @@ public:
     SpawnLocation FindDrySpawn() const noexcept;
     SpawnLocation PlaceSpawnPortal(SpawnLocation spawn);
     std::uint64_t Revision() const noexcept;
+
+    const std::unordered_map<std::uint64_t, Chunk>& Chunks() const noexcept;
+    const std::unordered_map<std::uint64_t, int>& StationLevels() const noexcept;
+    void ResetForLoad(const WorldConfig& config);
+    void ImportChunk(Chunk chunk);
+    void SetStationLevels(const std::unordered_map<std::uint64_t, int>& levels);
 
 private:
     static std::uint64_t PackChunkKey(int wrapped_cx, int cy) noexcept;

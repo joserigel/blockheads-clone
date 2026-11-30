@@ -120,7 +120,7 @@ ContainerInventory* StorageManager::OpenContainer(const World& world,
         return nullptr;
     }
     if (mid == MidgroundType::kPortalChest) {
-        return &portal_chest_;
+        return portal_chest_allowed_ ? &portal_chest_ : nullptr;
     }
     const std::uint64_t key = PackCoord(wx, y);
     if (mid == MidgroundType::kSafe) {
@@ -145,7 +145,7 @@ const ContainerInventory* StorageManager::PeekContainer(const World& world,
         return nullptr;
     }
     if (mid == MidgroundType::kPortalChest) {
-        return &portal_chest_;
+        return portal_chest_allowed_ ? &portal_chest_ : nullptr;
     }
     const auto it = containers_.find(PackCoord(wx, y));
     return (it == containers_.end()) ? nullptr : &it->second;
@@ -264,6 +264,44 @@ int StorageManager::GetClaimOwnerAt(const World& world,
         }
     }
     return 0;
+}
+
+void StorageManager::SetPortalChestAllowed(bool allowed) noexcept {
+    portal_chest_allowed_ = allowed;
+}
+
+bool StorageManager::PortalChestAllowed() const noexcept {
+    return portal_chest_allowed_;
+}
+
+const std::unordered_map<std::uint64_t, ContainerInventory>&
+StorageManager::Containers() const noexcept {
+    return containers_;
+}
+
+const std::unordered_map<std::uint64_t, int>& StorageManager::SafeOwners() const noexcept {
+    return safe_owners_;
+}
+
+const std::unordered_map<int, ContainerInventory>& StorageManager::StashedSafes() const noexcept {
+    return stashed_safes_;
+}
+
+const std::unordered_map<std::uint64_t, int>& StorageManager::OwnershipSigns() const noexcept {
+    return ownership_signs_;
+}
+
+void StorageManager::RestoreState(
+    std::unordered_map<std::uint64_t, ContainerInventory> containers,
+    ContainerInventory portal_chest,
+    std::unordered_map<std::uint64_t, int> safe_owners,
+    std::unordered_map<int, ContainerInventory> stashed_safes,
+    std::unordered_map<std::uint64_t, int> ownership_signs) {
+    containers_ = std::move(containers);
+    portal_chest_ = std::move(portal_chest);
+    safe_owners_ = std::move(safe_owners);
+    stashed_safes_ = std::move(stashed_safes);
+    ownership_signs_ = std::move(ownership_signs);
 }
 
 }  // namespace blockheads

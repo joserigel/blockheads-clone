@@ -1,10 +1,16 @@
 #ifndef BLOCKHEADS_SRC_GAME_HPP_
 #define BLOCKHEADS_SRC_GAME_HPP_
 
+#include "audio.hpp"
+#include "audio_playback.hpp"
 #include "camera.hpp"
+#include "economy.hpp"
+#include "ecosystem.hpp"
 #include "electricity.hpp"
+#include "game_rules.hpp"
 #include "hud.hpp"
 #include "input.hpp"
+#include "persistence.hpp"
 #include "renderer.hpp"
 #include "storage.hpp"
 #include "worker_manager.hpp"
@@ -25,15 +31,22 @@ private:
 
     World world_;
     WorldClock clock_;
+    GameRules rules_{};
     WorkerManager workers_;
     PowerNetwork power_;
     StorageManager storage_;
+    EcosystemManager ecosystem_;
+    EconomyManager economy_;
+    AudioEngine audio_;
+    AudioPlayback audio_playback_;
     Camera camera_;
     Input input_;
     Hud hud_;
     Renderer renderer_;
     SpawnLocation portal_{};
     bool follow_worker_ = true;
+    bool camera_mode_ = false;
+    std::string save_path_ = "saves/world.bhs";
     int last_reveal_x_ = -999999;
     int last_reveal_y_ = -999999;
     float fluid_accumulator_ = 0.0F;

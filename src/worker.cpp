@@ -133,6 +133,8 @@ ItemId ItemForBlock(BlockType type) noexcept {
             return ItemId::kLapisLazuli;
         case BlockType::kBasalt:
             return ItemId::kBasalt;
+        case BlockType::kCompost:
+            return ItemId::kCompost;
         default:
             return ItemId::kNone;
     }
@@ -228,6 +230,12 @@ ItemId ItemForMidground(MidgroundType type) noexcept {
             return ItemId::kOwnershipSign;
         case MidgroundType::kGoldenBed:
             return ItemId::kGoldenBed;
+        case MidgroundType::kTradePortal:
+            return ItemId::kTradePortal;
+        case MidgroundType::kCompostBin:
+            return ItemId::kCompostBin;
+        case MidgroundType::kShop:
+            return ItemId::kShop;
         default:
             return ItemId::kNone;
     }
@@ -573,8 +581,11 @@ void Worker::StartSleepOnFloor() noexcept {
     survival_.rest_mode = RestMode::kSleepingFloor;
 }
 
-void Worker::StartMeditate() noexcept {
+void Worker::StartMeditate(const GameRules* rules) noexcept {
     if (survival_.life_state != LifeState::kAlive) {
+        return;
+    }
+    if (rules != nullptr && !rules->allow_meditation) {
         return;
     }
     ClearQueue();
@@ -598,10 +609,20 @@ bool Worker::EatItem(ItemId food_id) noexcept {
 }
 
 bool Worker::EatFirstAvailableFood() noexcept {
-    constexpr std::array<ItemId, 4> kFoods = {{
+    constexpr std::array<ItemId, 14> kFoods = {{
+        ItemId::kRainbowCake,
         ItemId::kCookedMeat,
         ItemId::kCarrot,
+        ItemId::kMango,
         ItemId::kApple,
+        ItemId::kMilk,
+        ItemId::kCoconut,
+        ItemId::kCorn,
+        ItemId::kTomato,
+        ItemId::kOrange,
+        ItemId::kChilli,
+        ItemId::kCherry,
+        ItemId::kLime,
         ItemId::kKelp,
     }};
     const ItemId active = inventory_.ActiveItemId();
@@ -693,7 +714,8 @@ void Worker::Update(World& world,
                     bool is_night,
                     float ambient_temp_c,
                     bool is_raining,
-                    const PowerNetwork* power) {
+                    const PowerNetwork* power,
+                    const GameRules* rules) {
     if (!initialized_ || dt <= 0.0F) {
         return;
     }
@@ -702,8 +724,8 @@ void Worker::Update(World& world,
         gear_indicator_timer_ = std::max(0.0F, gear_indicator_timer_ - dt);
     }
 
-    const SurvivalContext ctx =
-        BuildSurvivalContext(world, is_night, ambient_temp_c, is_raining);
+    const SurvivalContext ctx = BuildSurvivalContext(
+        world, is_night, ambient_temp_c, is_raining, rules);
     const SurvivalStepResult step_res = UpdateSurvival(survival_, ctx, dt);
 
     if (step_res.meditation_completed) {
@@ -719,7 +741,9 @@ void Worker::Update(World& world,
     }
     if (step_res.just_died) {
         ClearQueue();
-        inventory_.ClearAll();
+        if (rules == nullptr || rules->death_drops_items) {
+            inventory_.ClearAll();
+        }
         return;
     }
     if (step_res.just_regenerated) {
@@ -750,7 +774,7 @@ void Worker::Update(World& world,
 
     while (!queue_.empty()) {
         if (!active_task_routed_) {
-            if (!TryStartFrontAction(world, power)) {
+            if (!TryStartFrontAction(world, power, rules)) {
                 queue_.pop_front();
                 continue;
             }
@@ -846,7 +870,7 @@ void Worker::Update(World& world,
         anim_time_ += dt * speed_mult;
         action_elapsed_ += dt * speed_mult;
         if (action_elapsed_ >= action_duration_) {
-            ExecuteCompletedAction(world, front, power);
+            ExecuteCompletedAction(world, front, power, rules);
             if (front.type == ActionType::kCraft && front.craft_remaining > 0 &&
                 CanCraftRecipe(inventory_, front.craft_recipe, 1)) {
                 action_elapsed_ = 0.0F;
@@ -921,6 +945,37 @@ float Worker::JetpackFuel() const noexcept {
 
 void Worker::SetJetpackFuel(float fuel) noexcept {
     jetpack_fuel_ = std::clamp(fuel, 0.0F, 100.0F);
+}
+
+void Worker::ApplyStartingRules(const GameRules& rules) noexcept {
+    if (rules.empty_handed_start) {
+        inventory_.ClearAll();
+    }
+}
+
+void Worker::SetPositionAndFacing(float x, float y, int facing_dir) noexcept {
+    pos_x_ = x;
+    pos_y_ = y;
+    facing_dir_ = (facing_dir >= 0) ? 1 : -1;
+}
+
+void Worker::SetPaintState(std::uint8_t color, int uses) noexcept {
+    if (color >= 1U && color <= kPaintColorCount) {
+        paint_color_ = color;
+    }
+    paint_bucket_uses_ = std::clamp(uses, 0, kPaintBucketUses);
+}
+
+void Worker::SetAppearancePreset(int preset) noexcept {
+    appearance_preset_ = ((preset % 5) + 5) % 5;
+}
+
+int Worker::AppearancePreset() const noexcept {
+    return appearance_preset_;
+}
+
+SpawnLocation Worker::PortalLocation() const noexcept {
+    return portal_spawn_;
 }
 
 TraversalCapabilities Worker::BuildTraversalCapabilities(
@@ -1057,7 +1112,9 @@ bool Worker::ContainsWorldPoint(const World& world,
     return dx <= 0.55F && wy >= pos_y_ - 0.1F && wy <= pos_y_ + 2.1F;
 }
 
-bool Worker::TryStartFrontAction(const World& world, const PowerNetwork* power) {
+bool Worker::TryStartFrontAction(const World& world,
+                                 const PowerNetwork* power,
+                                 const GameRules* rules) {
     const QueuedAction& front = queue_.front();
     const GridPos start{world.WrapX(TileX()), TileY()};
     const GridPos target{front.x, front.y};
@@ -1072,6 +1129,11 @@ bool Worker::TryStartFrontAction(const World& world, const PowerNetwork* power) 
         const Tile tile = world.GetTile(front.x, front.y);
         if (tile.midground != front.craft_recipe.station ||
             !CanCraftRecipe(inventory_, front.craft_recipe, 1)) {
+            return false;
+        }
+        if (front.craft_recipe.output == ItemId::kTradePortal &&
+            rules != nullptr && rules->trade_portal_requires_diamond_portal &&
+            world.GetStationLevel(front.x, front.y) < 6) {
             return false;
         }
         if (front.craft_recipe.requires_power &&
@@ -1134,7 +1196,8 @@ bool Worker::TryStartFrontAction(const World& world, const PowerNetwork* power) 
 
 void Worker::ExecuteCompletedAction(World& world,
                                     QueuedAction& action,
-                                    const PowerNetwork* power) {
+                                    const PowerNetwork* power,
+                                    const GameRules* rules) {
     const Tile tile = world.GetTile(action.x, action.y);
     bool changed = false;
 
@@ -1160,14 +1223,14 @@ void Worker::ExecuteCompletedAction(World& world,
             const BlockType mined = tile.foreground;
             world.SetForeground(action.x, action.y, BlockType::kAir);
             GrantMineDrops(
-                world, action.x, action.y, mined, MidgroundType::kNone, action.item);
+                world, action.x, action.y, mined, MidgroundType::kNone, action.item, rules);
             changed = true;
         } else if (tile.midground != MidgroundType::kNone &&
                    tile.midground != MidgroundType::kPortal) {
             const MidgroundType mined_mid = tile.midground;
             world.SetMidground(action.x, action.y, MidgroundType::kNone);
             GrantMineDrops(
-                world, action.x, action.y, BlockType::kAir, mined_mid, action.item);
+                world, action.x, action.y, BlockType::kAir, mined_mid, action.item, rules);
             changed = true;
         }
     } else if (action.type == ActionType::kMineBackwall) {
@@ -1175,7 +1238,7 @@ void Worker::ExecuteCompletedAction(World& world,
             const BlockType wall = tile.backwall;
             world.SetBackwall(action.x, action.y, BlockType::kAir);
             GrantMineDrops(
-                world, action.x, action.y, wall, MidgroundType::kNone, action.item);
+                world, action.x, action.y, wall, MidgroundType::kNone, action.item, rules);
             changed = true;
         }
     } else if (action.type == ActionType::kPlaceForeground) {
@@ -1232,7 +1295,8 @@ void Worker::GrantMineDrops(const World& world,
                             int y,
                             BlockType block,
                             MidgroundType midground,
-                            ItemId tool) {
+                            ItemId tool,
+                            const GameRules* rules) {
     if (midground != MidgroundType::kNone) {
         if (midground == MidgroundType::kGoldenChest) {
             const int wx = world.WrapX(x);
@@ -1276,7 +1340,10 @@ void Worker::GrantMineDrops(const World& world,
         return;
     }
 
-    const int ore_qty = (IsPickaxeItem(tool) ? 3 : 1) * GetGemPickaxeMultiplier(tool);
+    const int ore_base =
+        (rules != nullptr) ? std::max(1, rules->ore_tool_yield_multiplier) : 3;
+    const int ore_qty =
+        (IsPickaxeItem(tool) ? ore_base : 1) * GetGemPickaxeMultiplier(tool);
     switch (block) {
         case BlockType::kCoalOre:
             inventory_.AddItem(ItemId::kCharcoal, ore_qty);
@@ -1353,12 +1420,18 @@ void Worker::GrantMineDrops(const World& world,
 SurvivalContext Worker::BuildSurvivalContext(const World& world,
                                              bool is_night,
                                              float ambient_temp_c,
-                                             bool is_raining) const noexcept {
+                                             bool is_raining,
+                                             const GameRules* rules) const noexcept {
     SurvivalContext ctx;
     ctx.is_working = working_;
     ctx.is_moving = IsMoving();
     ctx.is_night = is_night;
     ctx.ambient_temp_c = ambient_temp_c;
+    if (rules != nullptr) {
+        ctx.infinite_health = rules->infinite_health;
+        ctx.hunger_enabled = rules->hunger_enabled;
+        ctx.happiness_enabled = rules->happiness_enabled;
+    }
     ctx.clothing_warmth = inventory_.TotalWarmth();
     ctx.has_fullness_artifact =
         (inventory_.Wearable(WearableSlot::kHead).id == ItemId::kNorthPoleHat);

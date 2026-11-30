@@ -201,7 +201,8 @@ BlockType SelectUndergroundBlock(const WorldConfig& config,
     const double cluster = HashUnit(config.seed, wx / 2, wy / 2, 521U);
     const double fine = HashUnit(config.seed, wx, wy, 701U);
 
-    if (depth_frac >= 0.42 && cluster > 0.994 && fine < 0.45 * ore_scale) {
+    if (config.spawn_time_crystals && depth_frac >= 0.42 &&
+        cluster > 0.994 && fine < 0.45 * ore_scale) {
         return BlockType::kTimeCrystalBlock;
     }
 
@@ -330,7 +331,9 @@ int ComputeSurfaceHeight(const WorldConfig& config, int wrapped_x) noexcept {
     const int raw_height =
         config.sea_level +
         static_cast<int>(std::round((continents + hills + mountains) * roughness - rain_shift));
-    return std::clamp(raw_height, 40, config.height - 48);
+    const int min_surface = std::min(40, std::max(4, config.height / 4));
+    const int max_surface = std::max(min_surface, config.height - 48);
+    return std::clamp(raw_height, min_surface, max_surface);
 }
 
 int ComputeMagmaHeight(const WorldConfig& config, int wrapped_x) noexcept {
@@ -442,9 +445,10 @@ void GenerateChunk(const WorldConfig& config, Chunk& chunk) noexcept {
                     tile.foreground = BlockType::kDirt;
                     tile.backwall = BlockType::kDirt;
                 } else {
-                    tile.foreground = (wx == island.center_x)
-                                          ? BlockType::kTimeCrystalBlock
-                                          : BlockType::kMarble;
+                    tile.foreground =
+                        (wx == island.center_x && config.spawn_time_crystals)
+                            ? BlockType::kTimeCrystalBlock
+                            : BlockType::kMarble;
                     tile.backwall = BlockType::kMarble;
                 }
                 if (wy == island.center_y && wx == island.center_x - 3) {

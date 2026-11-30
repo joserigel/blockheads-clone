@@ -15,28 +15,31 @@ The project targets full gameplay parity with *The Blockheads* (2.5D cylindrical
 The C++ entry point is `src/main.cpp`. The current source tree separates pure
 simulation (`world`, `world_generator`, `lighting`, `world_clock`, `climate`,
 `fluids`, `paint`, `electricity`, `storage`, `inventory`, `crafting`, `survival`,
-`chunk_mesh`, `texture_atlas`, `camera`, `pathfinder`, `worker`,
-`worker_manager`) from OpenGL rendering, HUD, and GLFW input (`renderer`,
+`ecosystem`, `economy`, `game_rules`, `audio`, `persistence`, `chunk_mesh`,
+`texture_atlas`, `camera`, `pathfinder`, `worker`, `worker_manager`) from
+OpenGL rendering, audio playback, HUD, and GLFW input (`renderer`, `audio_playback`,
 `shader`, `hud`, `input`, `game`). Launching the binary opens an 800×600 OpenGL
-3.3 Core window with a 2.5D cylindrical world, up to 5 Blockheads, industrial
-crafting & electricity grid, rails/boats/elevators/jetpacks, 148-color paint,
-and survival/weather systems.
+3.3 Core window with a complete 2.5D cylindrical world, up to 5 Blockheads,
+industrial crafting & electricity grid, rails/boats/elevators/jetpacks, 148-color
+paint, flora/fauna breeding & ecosystems, Trade Portal economy, Expert/Custom
+game rules, synthesized SFX + piano music, HUD-less Camera mode, and save/load
+persistence.
 
-### Controls (Phase 6)
+### Controls (Phase 7 Complete)
 
-- **Queue Move / Mine / Place / Paint:** `Left-Click` a tile (`Left-Click` again or `Right-Click` to cancel)
-- **Open Station / Container / Sleep / Refuel:** `Left-Click` a station or chest/safe (or `Right-Click` any station/bed/steam-gen even while holding a tool); `Right-Click` held food to eat
+- **Queue Move / Mine / Place / Paint / Harvest / Attack:** `Left-Click` a tile, plant, or creature (`Left-Click` again to cancel queued tile)
+- **Open Station / Trade Portal / Chest / Sleep / Refuel / Plant / Tame:** `Right-Click` (or `Left-Click` empty-handed) on stations, **Trade Portal**, chests, beds, steam generators, soil (to plant seeds/bulbs), or creatures (to feed/tame, shave Yak with **Razor**, scoop fish with **Tin Bucket**)
 - **Switch / Customize Blockheads:** Click top-left portraits or press `G` to cycle Blockheads; `STYLE` in Profile changes appearance; recruit up to 5 at the **Portal**
 - **Paint Colors (`[`, `]` or `<` / `>`):** Cycle all 148 paint colors while holding a **Paint Bucket**
 - **Interrupt / Clear Queue:** `Left-Click` the Blockhead, `X`, or `Backspace`
 - **Inventory & Equipment (`I` / `Tab` / `[I] BAG`):** `Left-Click` slots to pick up, swap, or stack items; `Right-Click` slots to quick-equip wearables or eat food
 - **Select Hotbar / Basket Slots:** `1`–`7`, `Q` to cycle Basket sub-slots, or click slots directly
 - **Survival Actions:** `P` (or click Portrait) Profile panel, `E` Eat food, `Z` Sleep/Wake, `M` Meditate (20× fast-forward)
-- **Quick Guide & Help:** `H`, `F1`, or click top-right `?`
+- **Save / Load World:** `F5` quick-save to `saves/world.bhs`, `F9` quick-load
+- **Settings Menu / Camera Mode / Help:** `Esc` or `MENU` toggles Settings (save/load, audio mute, Normal/Expert/Free Trade mode, Infinite Health, Exit); `F2` toggles HUD-less Camera Mode; `H` or `?` toggles Quick Guide
 - **Day / Night & Time:** `N` to toggle Day/Night; hold `T` to fast-forward time
 - **Pan & Zoom:** `W`/`A`/`S`/`D`, Arrow keys, or click-and-drag with mouse (`Left`/`Right`/`Middle`); scroll wheel or `+`/`-` to zoom to Map View
 - **Toggle Camera Follow / Recenter:** `F` (or `[F] CAM`) to toggle follow; `C` or `Home` to snap to Blockhead
-- **Back / Exit:** `Esc` closes the top panel/Map View first, or exits when none are open
 
 Install the system dependencies first. On Ubuntu or Debian:
 

@@ -648,6 +648,42 @@ std::uint64_t World::Revision() const noexcept {
     return world_revision_;
 }
 
+const std::unordered_map<std::uint64_t, Chunk>& World::Chunks() const noexcept {
+    return chunks_;
+}
+
+const std::unordered_map<std::uint64_t, int>& World::StationLevels() const noexcept {
+    return station_levels_;
+}
+
+void World::ResetForLoad(const WorldConfig& config) {
+    config_ = config;
+    config_.width = AlignToChunkMultiple(config_.width);
+    config_.height = AlignToChunkMultiple(config_.height);
+    config_.sea_level = std::clamp(config_.sea_level, 0, config_.height - 1);
+    chunk_count_x_ = config_.width / kChunkSize;
+    chunk_count_y_ = config_.height / kChunkSize;
+    chunks_.clear();
+    station_levels_.clear();
+    ++world_revision_;
+}
+
+void World::ImportChunk(Chunk chunk) {
+    const int wcx = WrapChunkX(chunk.chunk_x);
+    if (!IsValidChunkY(chunk.chunk_y)) {
+        return;
+    }
+    chunk.chunk_x = wcx;
+    const std::uint64_t key = PackChunkKey(wcx, chunk.chunk_y);
+    chunks_[key] = std::move(chunk);
+    ++world_revision_;
+}
+
+void World::SetStationLevels(const std::unordered_map<std::uint64_t, int>& levels) {
+    station_levels_ = levels;
+    ++world_revision_;
+}
+
 std::uint64_t World::PackChunkKey(int wrapped_cx, int cy) noexcept {
     return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(wrapped_cx)) << 32) |
            static_cast<std::uint64_t>(static_cast<std::uint32_t>(cy));

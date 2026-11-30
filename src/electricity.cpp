@@ -242,4 +242,22 @@ void PowerNetwork::Step(const World& world,
     }
 }
 
+const std::unordered_map<std::uint64_t, float>&
+PowerNetwork::GeneratorFuelMap() const noexcept {
+    return generator_fuel_sec_;
+}
+
+const std::unordered_map<std::uint64_t, float>&
+PowerNetwork::FlywheelChargeMap() const noexcept {
+    return flywheel_charge_;
+}
+
+void PowerNetwork::RestoreState(
+    std::unordered_map<std::uint64_t, float> generator_fuel_sec,
+    std::unordered_map<std::uint64_t, float> flywheel_charge) {
+    generator_fuel_sec_ = std::move(generator_fuel_sec);
+    flywheel_charge_ = std::move(flywheel_charge);
+    powered_tiles_.clear();
+}
+
 }  // namespace blockheads

@@ -38,18 +38,23 @@ else()
     message(FATAL_ERROR "The GLM package was found but did not export a known CMake target or include path")
 endif()
 
-# Pure simulation library (world, terrain, lighting, clock, meshing, camera, pathfinding, survival, crafting, workers).
+# Pure simulation library (world, terrain, lighting, clock, meshing, camera, pathfinding, survival, crafting, workers, ecosystem, economy, audio, persistence).
 add_library(blockheads_sim STATIC
+    src/audio.cpp
     src/camera.cpp
     src/chunk_mesh.cpp
     src/climate.cpp
     src/crafting.cpp
+    src/economy.cpp
+    src/ecosystem.cpp
     src/electricity.cpp
     src/fluids.cpp
+    src/game_rules.cpp
     src/inventory.cpp
     src/lighting.cpp
     src/paint.cpp
     src/pathfinder.cpp
+    src/persistence.cpp
     src/storage.cpp
     src/survival.cpp
     src/texture_atlas.cpp
@@ -89,6 +94,7 @@ endif()
 
 add_executable(blockheads
     src/main.cpp
+    src/audio_playback.cpp
     src/game.cpp
     src/hud.cpp
     src/input.cpp
@@ -97,6 +103,9 @@ add_executable(blockheads
 )
 target_include_directories(blockheads PRIVATE src)
 target_link_libraries(blockheads PRIVATE blockheads_sim blockheads_graphics_dependencies glfw)
+if(WIN32)
+    target_link_libraries(blockheads PRIVATE winmm)
+endif()
 
 include(CTest)
 if(BUILD_TESTING)
@@ -135,4 +144,10 @@ if(BUILD_TESTING)
     )
     target_link_libraries(blockheads_phase6_tests PRIVATE blockheads_sim)
     add_test(NAME blockheads_phase6_tests COMMAND blockheads_phase6_tests)
+
+    add_executable(blockheads_phase7_tests
+        tests/phase7_tests.cpp
+    )
+    target_link_libraries(blockheads_phase7_tests PRIVATE blockheads_sim)
+    add_test(NAME blockheads_phase7_tests COMMAND blockheads_phase7_tests)
 endif()

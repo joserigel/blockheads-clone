@@ -67,11 +67,11 @@ assets/                 # Textures/atlases, shaders, fonts, 3D models (Assimp), 
 * **Traversal & Storage:** Ladders (fluid-dislodgeable), stairs, doors/trapdoors, **Electric Elevators**, Wooden Boats, **Rail Handcars**, **Steam Locomotives**, **Jetpacks**, Safes (ownership + content retention), Display Cabinets, Feeder Chests, synced **Portal Chests**, Golden Beds (`25×`), and 31×31 **Ownership Signs**.
 * **Painting:** Pigment pressing/mixing and **148-color** Paint Buckets (128 uses) + Paint Stripper on foreground blocks, backwalls, and light-transmitting glass.
 
-### Phase 7 — Ecosystem, Economy, Modes, Audio & Persistence *(Next)*
-* **Flora:** All 9 trees (genetics, 4-day fruiting, climate/soil/compost rules), ground/aquatic crops (Chilli, Kelp, Vines, etc.), and **Tulip** bulb cloning vs. seed cross-pollination.
-* **Fauna:** All 9 creatures (Dodo mutation tree + Egg Extractor, 12-color Donkey → **Unicorn** breeding, Yak, Dropbear, Scorpion, Fish, Shark, gold-coin **Cave Troll** taming/breeding).
-* **Economy & Game Modes:** Copper/Gold/Platinum coins, **Trade Portal** (Lv 1–6, dynamic supply/demand, 25% sell ratio, jobs), **Custom Rules**, and **Expert Mode**.
-* **Polish:** Ambient SFX + periodic classical piano soundtrack, HUD-less Camera mode, and deterministic chunk/entity save persistence.
+### Phase 7 — Ecosystem, Economy, Modes, Audio & Persistence *(Done)*
+* **Flora:** All 9 trees (genetics, 4-day fruiting, climate/soil/compost rules), 10 ground/aquatic crops (Chilli warmth & glow, Kelp, Vines, Cactus, Wheat, Corn, etc.), and **Tulip** bulb cloning vs. seed cross-pollination hybrids.
+* **Fauna:** All 9 creatures (Dodo mutation tree + Egg Extractor, 12-color Donkey → **Unicorn** breeding with infinite jump & no fall damage, Yak shaving, Dropbear, Scorpion, Fish, Shark, gold-coin **Cave Troll** taming/breeding).
+* **Economy & Game Modes:** Copper/Gold/Platinum coins, **Trade Portal** (Lv 1–6, dynamic supply/demand, 25% sell ratio, discovery gating, jobs), **Custom Rules**, and **Expert Mode**.
+* **Polish:** Ambient SFX + periodic classical piano soundtrack, HUD-less Camera mode (`F2`), crisp pixel-snapped UI typography & item cards, paginated crafting, and deterministic chunk/entity save persistence (`F5`/`F9`).
 
 ---
 

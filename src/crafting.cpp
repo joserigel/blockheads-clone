@@ -49,6 +49,7 @@ const Recipe kAllRecipes[] = {
     MakeRecipe(101, MidgroundType::kPortal, 6, "Diamond Pickaxe", ItemId::kDiamondPickaxe, 1, 2.5F, {{{ItemId::kDiamond, 3}, {ItemId::kTitaniumIngot, 2}}}, 2),
     MakeRecipe(102, MidgroundType::kPortal, 6, "Portal Chest", ItemId::kPortalChest, 1, 2.5F, {{{ItemId::kDiamond, 1}, {ItemId::kSteelIngot, 5}, {ItemId::kTimeCrystal, 10}}}, 3),
     MakeRecipe(103, MidgroundType::kPortal, 6, "Golden Bed", ItemId::kGoldenBed, 1, 2.5F, {{{ItemId::kSoftBed, 1}, {ItemId::kGoldIngot, 5}}}, 2),
+    MakeRecipe(104, MidgroundType::kPortal, 1, "Trade Portal", ItemId::kTradePortal, 1, 2.5F, {{{ItemId::kGoldIngot, 2}, {ItemId::kTimeCrystal, 5}}}, 2),
 
     // Workbench Lv 1..4
     MakeRecipe(10, MidgroundType::kWorkbench, 1, "Campfire", ItemId::kCampfire, 1, 1.5F, {{{ItemId::kStick, 10}}}, 1),
@@ -61,12 +62,14 @@ const Recipe kAllRecipes[] = {
     MakeRecipe(17, MidgroundType::kWorkbench, 2, "Tailor Bench", ItemId::kTailorBench, 1, 2.0F, {{{ItemId::kWood, 3}, {ItemId::kCopperIngot, 1}}}, 2),
     MakeRecipe(18, MidgroundType::kWorkbench, 2, "Press", ItemId::kPress, 1, 2.0F, {{{ItemId::kStone, 5}, {ItemId::kCopperIngot, 2}}}, 2),
     MakeRecipe(19, MidgroundType::kWorkbench, 2, "Builders Bench", ItemId::kBuildersBench, 1, 2.0F, {{{ItemId::kRedBrick, 5}, {ItemId::kStone, 5}}}, 2),
+    MakeRecipe(109, MidgroundType::kWorkbench, 2, "Compost Bin", ItemId::kCompostBin, 1, 2.0F, {{{ItemId::kWood, 4}, {ItemId::kDirt, 2}}}, 2),
     MakeRecipe(110, MidgroundType::kWorkbench, 2, "Upgrade Lv.3", ItemId::kNone, 0, 2.5F, {{{ItemId::kBronzeIngot, 5}}}, 1, true, 3),
     MakeRecipe(111, MidgroundType::kWorkbench, 3, "Metalwork Bench", ItemId::kMetalworkBench, 1, 2.5F, {{{ItemId::kIronIngot, 3}, {ItemId::kMarble, 3}}}, 2),
     MakeRecipe(112, MidgroundType::kWorkbench, 3, "Dye Bench", ItemId::kDyeBench, 1, 2.0F, {{{ItemId::kWood, 3}, {ItemId::kTinBucket, 1}}}, 2),
     MakeRecipe(113, MidgroundType::kWorkbench, 3, "Mixing Bench", ItemId::kMixingBench, 1, 2.0F, {{{ItemId::kWood, 3}, {ItemId::kTinIngot, 2}}}, 2),
     MakeRecipe(114, MidgroundType::kWorkbench, 3, "Armor Bench", ItemId::kArmorBench, 1, 2.5F, {{{ItemId::kIronIngot, 5}, {ItemId::kMarble, 3}}}, 2),
     MakeRecipe(115, MidgroundType::kWorkbench, 3, "Train Yard", ItemId::kTrainYard, 1, 2.5F, {{{ItemId::kIronIngot, 5}, {ItemId::kWood, 5}}}, 2),
+    MakeRecipe(124, MidgroundType::kWorkbench, 3, "Shop", ItemId::kShop, 1, 2.5F, {{{ItemId::kWood, 5}, {ItemId::kGoldCoin, 1}}}, 2),
     MakeRecipe(116, MidgroundType::kWorkbench, 3, "Upgrade Lv.4", ItemId::kNone, 0, 3.0F, {{{ItemId::kSteelIngot, 5}}}, 1, true, 4),
     MakeRecipe(117, MidgroundType::kWorkbench, 4, "Steam Generator", ItemId::kSteamGenerator, 1, 2.5F, {{{ItemId::kSteelIngot, 3}, {ItemId::kCopperWire, 2}}}, 2),
     MakeRecipe(118, MidgroundType::kWorkbench, 4, "Solar Panel", ItemId::kSolarPanel, 1, 2.5F, {{{ItemId::kGlass, 2}, {ItemId::kSteelIngot, 2}, {ItemId::kCopperWire, 2}}}, 3),
@@ -87,6 +90,9 @@ const Recipe kAllRecipes[] = {
     MakeRecipe(32, MidgroundType::kCraftBench, 1, "Copper Wire x4", ItemId::kCopperWire, 4, 1.5F, {{{ItemId::kCopperIngot, 1}}}, 1),
     MakeRecipe(33, MidgroundType::kCraftBench, 1, "Rail x5", ItemId::kRail, 5, 1.5F, {{{ItemId::kIronIngot, 1}, {ItemId::kWood, 1}}}, 2),
     MakeRecipe(34, MidgroundType::kCraftBench, 1, "Steel Lantern", ItemId::kSteelLantern, 1, 2.0F, {{{ItemId::kSteelIngot, 1}, {ItemId::kGlass, 1}}}, 2),
+    MakeRecipe(35, MidgroundType::kCraftBench, 1, "Fishing Rod", ItemId::kFishingRod, 1, 1.5F, {{{ItemId::kStick, 2}, {ItemId::kLinen, 1}}}, 2),
+    MakeRecipe(36, MidgroundType::kCraftBench, 1, "Carrot Stick", ItemId::kCarrotOnStick, 1, 1.5F, {{{ItemId::kStick, 1}, {ItemId::kCarrot, 1}}}, 2),
+    MakeRecipe(37, MidgroundType::kCraftBench, 1, "Cage", ItemId::kCage, 1, 1.5F, {{{ItemId::kIronIngot, 2}, {ItemId::kWood, 1}}}, 2),
 
     // Woodwork Bench
     MakeRecipe(40, MidgroundType::kWoodworkBench, 1, "Wooden Bed", ItemId::kWoodenBed, 1, 2.0F, {{{ItemId::kStick, 6}}}, 1),
@@ -136,6 +142,11 @@ const Recipe kAllRecipes[] = {
     MakeRecipe(204, MidgroundType::kMetalworkBench, 1, "Iron Door", ItemId::kIronDoor, 1, 2.0F, {{{ItemId::kIronIngot, 3}}}, 1),
     MakeRecipe(205, MidgroundType::kMetalworkBench, 1, "Safe", ItemId::kSafe, 1, 2.5F, {{{ItemId::kIronIngot, 5}}}, 1),
     MakeRecipe(206, MidgroundType::kMetalworkBench, 1, "Elev Shaft x4", ItemId::kElevatorShaft, 4, 2.0F, {{{ItemId::kSteelIngot, 2}, {ItemId::kCopperWire, 1}}}, 2),
+    MakeRecipe(207, MidgroundType::kMetalworkBench, 1, "Razor", ItemId::kRazor, 1, 1.5F, {{{ItemId::kIronIngot, 1}, {ItemId::kStick, 1}}}, 2),
+    MakeRecipe(208, MidgroundType::kMetalworkBench, 1, "Bronze Sword", ItemId::kBronzeSword, 1, 2.0F, {{{ItemId::kBronzeIngot, 2}, {ItemId::kStick, 1}}}, 2),
+    MakeRecipe(209, MidgroundType::kMetalworkBench, 1, "Iron Sword", ItemId::kIronSword, 1, 2.0F, {{{ItemId::kIronIngot, 2}, {ItemId::kStick, 1}}}, 2),
+    MakeRecipe(250, MidgroundType::kMetalworkBench, 1, "Titanium Sword", ItemId::kTitaniumSword, 1, 2.5F, {{{ItemId::kTitaniumIngot, 2}, {ItemId::kStick, 1}}}, 2),
+    MakeRecipe(251, MidgroundType::kMetalworkBench, 1, "Copper Bow", ItemId::kCopperBow, 1, 2.0F, {{{ItemId::kCopperIngot, 2}, {ItemId::kLinen, 1}}}, 2),
 
     // Armor Bench & Tailor Bench
     MakeRecipe(210, MidgroundType::kTailorBench, 1, "Linen Cap", ItemId::kLinenCap, 1, 1.5F, {{{ItemId::kLinen, 2}}}, 1),
@@ -165,6 +176,13 @@ const Recipe kAllRecipes[] = {
     MakeRecipe(240, MidgroundType::kRefinery, 1, "Jetpack Fuel x2", ItemId::kJetpackFuel, 2, 2.5F, {{{ItemId::kOil, 3}}}, 1, false, 1, true),
     MakeRecipe(241, MidgroundType::kElectricSluice, 1, "Sluice Gold Ore", ItemId::kGoldOre, 2, 2.5F, {{{ItemId::kDirt, 5}}}, 1, false, 1, true),
     MakeRecipe(242, MidgroundType::kEggExtractor, 1, "Extract Feather", ItemId::kDodoFeather, 2, 2.5F, {{{ItemId::kApple, 1}}}, 1, false, 1, true),
+    // Phase 7: Compost Bin, Rainbow Cake, & Shop
+    MakeRecipe(260, MidgroundType::kCompostBin, 1, "Compost x2", ItemId::kCompost, 2, 1.5F, {{{ItemId::kDirt, 2}, {ItemId::kFlax, 1}}}, 2),
+    MakeRecipe(261, MidgroundType::kCompostBin, 1, "Compost (Apple)", ItemId::kCompost, 2, 1.5F, {{{ItemId::kDirt, 2}, {ItemId::kApple, 1}}}, 2),
+    MakeRecipe(262, MidgroundType::kMixingBench, 1, "Rainbow Cake", ItemId::kRainbowCake, 1, 2.5F, {{{ItemId::kWheat, 2}, {ItemId::kMilk, 1}, {ItemId::kDodoEgg, 1}}}, 3),
+    MakeRecipe(263, MidgroundType::kCampfire, 1, "Cooked Meal (Meat)", ItemId::kCookedMeat, 1, 2.0F, {{{ItemId::kRawMeat, 1}, {ItemId::kStick, 1}}}, 2),
+    MakeRecipe(264, MidgroundType::kShop, 1, "Sell Flax (5C)", ItemId::kCopperCoin, 5, 1.0F, {{{ItemId::kFlax, 2}}}, 1),
+    MakeRecipe(265, MidgroundType::kShop, 1, "Sell Wood (10C)", ItemId::kCopperCoin, 10, 1.0F, {{{ItemId::kWood, 2}}}, 1),
 };
 
 }  // namespace

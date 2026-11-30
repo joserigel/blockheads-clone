@@ -37,6 +37,10 @@ void WorldClock::SetTimeOfDay(float fraction) noexcept {
         static_cast<double>(kDayDurationSeconds);
 }
 
+void WorldClock::SetElapsedSeconds(double seconds) noexcept {
+    elapsed_seconds_ = std::max(0.0, seconds);
+}
+
 void WorldClock::ToggleDayNight() noexcept {
     const float t = TimeOfDay();
     const bool is_day = (t >= 0.25F && t <= 0.75F);

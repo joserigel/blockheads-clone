@@ -39,6 +39,9 @@ public:
     bool ConsumeProfileToggle() noexcept;
     bool ConsumeInventoryToggle() noexcept;
     bool ConsumeHelpToggle() noexcept;
+    bool ConsumeCameraModeToggle() noexcept;
+    bool ConsumeSaveRequest() noexcept;
+    bool ConsumeLoadRequest() noexcept;
     bool ConsumeBasketSubCycle() noexcept;
     int ConsumePaintCycleDelta() noexcept;
     bool ConsumeNextWorkerRequest() noexcept;
@@ -97,6 +100,12 @@ private:
     bool inventory_toggle_requested_ = false;
     bool help_key_was_down_ = false;
     bool help_toggle_requested_ = false;
+    bool camera_mode_was_down_ = false;
+    bool camera_mode_requested_ = false;
+    bool save_was_down_ = false;
+    bool save_requested_ = false;
+    bool load_was_down_ = false;
+    bool load_requested_ = false;
     bool basket_cycle_key_was_down_ = false;
     bool basket_cycle_requested_ = false;
     bool paint_prev_was_down_ = false;

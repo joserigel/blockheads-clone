@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -17,14 +18,86 @@ namespace {
 
 constexpr int kExplorationRevealRadius = 24;
 
+bool TryPlantHeldItem(EcosystemManager& eco,
+                      const World& world,
+                      int x,
+                      int y,
+                      ItemId item) {
+    switch (item) {
+        case ItemId::kPineCone:
+            return eco.PlantTree(world, x, y, TreeSpecies::kPine);
+        case ItemId::kApple:
+            return eco.PlantTree(world, x, y, TreeSpecies::kApple);
+        case ItemId::kCherry:
+            return eco.PlantTree(world, x, y, TreeSpecies::kCherry);
+        case ItemId::kMapleSeed:
+            return eco.PlantTree(world, x, y, TreeSpecies::kMaple);
+        case ItemId::kLime:
+            return eco.PlantTree(world, x, y, TreeSpecies::kLime);
+        case ItemId::kOrange:
+            return eco.PlantTree(world, x, y, TreeSpecies::kOrange);
+        case ItemId::kMango:
+            return eco.PlantTree(world, x, y, TreeSpecies::kMango);
+        case ItemId::kCoffeeCherry:
+            return eco.PlantTree(world, x, y, TreeSpecies::kCoffee);
+        case ItemId::kCoconut:
+            return eco.PlantTree(world, x, y, TreeSpecies::kCoconut);
+        case ItemId::kFlax:
+            return eco.PlantCrop(world, x, y, CropSpecies::kFlax);
+        case ItemId::kCarrot:
+            return eco.PlantCrop(world, x, y, CropSpecies::kCarrot);
+        case ItemId::kChilli:
+            return eco.PlantCrop(world, x, y, CropSpecies::kChilli);
+        case ItemId::kSunflower:
+            return eco.PlantCrop(world, x, y, CropSpecies::kSunflower);
+        case ItemId::kKelp:
+            return eco.PlantCrop(world, x, y, CropSpecies::kKelp);
+        case ItemId::kTomato:
+            return eco.PlantCrop(world, x, y, CropSpecies::kTomato);
+        case ItemId::kPricklyPear:
+            return eco.PlantCrop(world, x, y, CropSpecies::kCactus);
+        case ItemId::kWheat:
+            return eco.PlantCrop(world, x, y, CropSpecies::kWheat);
+        case ItemId::kCorn:
+            return eco.PlantCrop(world, x, y, CropSpecies::kCorn);
+        case ItemId::kTulipBulb:
+            return eco.PlantTulip(world, x, y, {TulipColor::kRed, TulipColor::kRed, false}, false);
+        case ItemId::kTulipSeed:
+            return eco.PlantTulip(world, x, y, {TulipColor::kBlue, TulipColor::kBlue, false}, true);
+        default:
+            return false;
+    }
+}
+
+float AttackDamageForTool(ItemId item) noexcept {
+    switch (item) {
+        case ItemId::kTitaniumSword:
+            return 28.0F;
+        case ItemId::kIronSword:
+            return 20.0F;
+        case ItemId::kBronzeSword:
+        case ItemId::kCopperBow:
+            return 15.0F;
+        case ItemId::kFlintMachete:
+        case ItemId::kFlintAxe:
+            return 10.0F;
+        default:
+            return 6.0F;
+    }
+}
+
 }  // namespace
 
 int Game::Run() {
-    world_.Initialize();
+    WorldConfig init_cfg{};
+    ApplyRulesToWorldConfig(rules_, init_cfg);
+    world_.Initialize(init_cfg);
 
     const SpawnLocation spawn = world_.FindDrySpawn();
     portal_ = world_.PlaceSpawnPortal(spawn);
-    workers_.SpawnInitial(world_, spawn, portal_);
+    workers_.SpawnInitial(world_, spawn, portal_, &rules_);
+    storage_.SetPortalChestAllowed(rules_.allow_portal_chests);
+    ecosystem_.PopulateInitial(world_, spawn, rules_);
     world_.RevealAround(spawn.x, spawn.y, kExplorationRevealRadius);
     last_reveal_x_ = spawn.x;
     last_reveal_y_ = spawn.y;
@@ -38,6 +111,7 @@ int Game::Run() {
         return 1;
     }
     input_.Attach(renderer_.Window());
+    hud_.ShowToast("WELCOME! PRESS H OR ? FOR CONTROLS", 3.5F);
     UpdateWindowTitle();
 
     double last_time = glfwGetTime();
@@ -47,6 +121,7 @@ int Game::Run() {
         const double now = glfwGetTime();
         const float dt = std::clamp(static_cast<float>(now - last_time), 0.0F, 0.1F);
         last_time = now;
+        hud_.Update(dt);
 
         Worker& active_worker = workers_.ActiveWorker();
 
@@ -59,7 +134,7 @@ int Game::Run() {
         const bool cursor_over_hud =
             has_cursor &&
             hud_.IsPointOverHud(cur_px, cur_py, cur_win_w, cur_win_h,
-                                active_worker, &workers_);
+                                active_worker, &workers_, camera_mode_);
 
         input_.Update(camera_, dt, cursor_over_hud);
         if (input_.DidManualPan()) {
@@ -71,9 +146,39 @@ int Game::Run() {
                 if (camera_.IsMapView()) {
                     camera_.SetVisibleHeight(kDefaultVisibleHeight);
                 } else {
-                    input_.RequestCloseWindow();
+                    hud_.TogglePauseMenu();
                 }
             }
+        }
+        if (input_.ConsumeCameraModeToggle()) {
+            camera_mode_ = !camera_mode_;
+        }
+
+        auto do_save = [&]() {
+            GameSaveState gs{world_, clock_, rules_, portal_, workers_,
+                             storage_, power_, ecosystem_, economy_};
+            if (SaveSnapshotToFile(save_path_, gs)) {
+                hud_.ShowToast("WORLD SAVED TO " + save_path_);
+            } else {
+                hud_.ShowToast("FAILED TO SAVE WORLD");
+            }
+        };
+        auto do_load = [&]() {
+            GameSaveState gs{world_, clock_, rules_, portal_, workers_,
+                             storage_, power_, ecosystem_, economy_};
+            if (LoadSnapshotFromFile(save_path_, gs)) {
+                CenterCameraOnWorker();
+                hud_.ShowToast("WORLD LOADED FROM " + save_path_);
+            } else {
+                hud_.ShowToast("NO SAVE FILE FOUND AT " + save_path_);
+            }
+        };
+
+        if (input_.ConsumeSaveRequest()) {
+            do_save();
+        }
+        if (input_.ConsumeLoadRequest()) {
+            do_load();
         }
 
         int hotbar_slot = 0;
@@ -113,7 +218,7 @@ int Game::Run() {
         if (input_.ConsumeFollowToggle()) {
             follow_worker_ = !follow_worker_;
         }
-        if (input_.ConsumeDayNightToggle()) {
+        if (input_.ConsumeDayNightToggle() && rules_.day_night_cycle) {
             clock_.ToggleDayNight();
         }
         if (input_.ConsumeProfileToggle()) {
@@ -129,7 +234,11 @@ int Game::Run() {
             active_worker.EatFirstAvailableFood();
         }
         if (input_.ConsumeMeditateRequest()) {
-            active_worker.StartMeditate();
+            if (!rules_.allow_meditation) {
+                hud_.ShowToast("MEDITATION DISABLED IN EXPERT MODE");
+            } else {
+                active_worker.StartMeditate(&rules_);
+            }
         }
         if (input_.ConsumeSleepToggle()) {
             if (active_worker.IsRestingOrMeditating()) {
@@ -149,7 +258,9 @@ int Game::Run() {
                                      ? 20.0F
                                      : (input_.IsTimeFastForwardHeld() ? 120.0F
                                                                        : 1.0F);
-        clock_.Advance(dt, time_scale);
+        if (rules_.day_night_cycle) {
+            clock_.Advance(dt, time_scale);
+        }
 
         int fb_width = 0;
         int fb_height = 0;
@@ -168,14 +279,48 @@ int Game::Run() {
         const bool has_click = input_.ConsumeLeftClick(
             click_px, click_py, click_ndc_x, click_ndc_y, win_w, win_h);
         bool toggle_follow_from_hud = false;
+        HudActionResult hud_action{};
         const bool hud_consumed =
-            has_click &&
+            !camera_mode_ && has_click &&
             hud_.HandleClick(click_px, click_py, win_w, win_h, world_,
                              workers_.ActiveWorker(), &toggle_follow_from_hud,
-                             &workers_, &storage_);
+                             &workers_, &storage_, &economy_, &rules_,
+                             &hud_action);
         if (toggle_follow_from_hud) {
             follow_worker_ = !follow_worker_;
         }
+        if (hud_action.toggle_camera_mode) {
+            camera_mode_ = !camera_mode_;
+        }
+        if (hud_action.toggle_audio_mute) {
+            audio_.SetMuted(!audio_.IsMuted());
+        }
+        if (hud_action.request_save) {
+            do_save();
+        }
+        if (hud_action.request_load) {
+            do_load();
+        }
+        if (hud_action.apply_preset_normal) {
+            rules_ = GameRules::Normal();
+            storage_.SetPortalChestAllowed(rules_.allow_portal_chests);
+            hud_.ShowToast("SWITCHED TO NORMAL MODE");
+        } else if (hud_action.apply_preset_expert) {
+            rules_ = GameRules::Expert();
+            storage_.SetPortalChestAllowed(rules_.allow_portal_chests);
+            hud_.ShowToast("SWITCHED TO EXPERT MODE");
+        } else if (hud_action.apply_preset_free_trade) {
+            rules_ = GameRules::CustomFreeTrade();
+            storage_.SetPortalChestAllowed(rules_.allow_portal_chests);
+            hud_.ShowToast("SWITCHED TO FREE TRADE CUSTOM MODE");
+        }
+        if (hud_action.toggle_inf_health) {
+            rules_.infinite_health = !rules_.infinite_health;
+        }
+        if (hud_action.request_exit) {
+            input_.RequestCloseWindow();
+        }
+
         Worker& cur_worker = workers_.ActiveWorker();
 
         float rclick_px = 0.0F;
@@ -187,7 +332,7 @@ int Game::Run() {
         const bool has_rclick = input_.ConsumeRightClick(
             rclick_px, rclick_py, rclick_ndc_x, rclick_ndc_y, rwin_w, rwin_h);
         const bool hud_rconsumed =
-            has_rclick &&
+            !camera_mode_ && has_rclick &&
             hud_.HandleRightClick(rclick_px, rclick_py, rwin_w, rwin_h,
                                   cur_worker, &world_, &storage_);
 
@@ -197,9 +342,14 @@ int Game::Run() {
         hud_ctx.mouse_y = cur_py;
         hud_ctx.follow_worker = follow_worker_;
         hud_ctx.map_view = camera_.IsMapView();
+        hud_ctx.camera_mode = camera_mode_;
+        hud_ctx.audio_muted = audio_.IsMuted();
         hud_ctx.workers = &workers_;
         hud_ctx.storage = &storage_;
         hud_ctx.power = &power_;
+        hud_ctx.ecosystem = &ecosystem_;
+        hud_ctx.economy = &economy_;
+        hud_ctx.rules = &rules_;
 
         if (!camera_.IsMapView()) {
             float ndc_x = 0.0F;
@@ -208,6 +358,24 @@ int Game::Run() {
                 overlay.hovered_tile =
                     camera_.PickTile(world_, ndc_x, ndc_y, aspect);
                 if (overlay.hovered_tile.valid) {
+                    const int hov_cid = ecosystem_.FindCreatureNear(
+                        world_, overlay.hovered_tile.world_x,
+                        overlay.hovered_tile.world_y, 1.35F);
+                    if (hov_cid > 0) {
+                        if (const CreatureInstance* cr = ecosystem_.GetCreature(hov_cid)) {
+                            char cbuf[64];
+                            std::snprintf(cbuf, sizeof(cbuf), "%s (%s)",
+                                          CreatureName(cr->type),
+                                          cr->tamed ? "TAMED" : "WILD");
+                            hud_ctx.hovered_entity_title = cbuf;
+                            char hbuf[64];
+                            std::snprintf(hbuf, sizeof(hbuf),
+                                          "LMB: ATTACK  |  RMB: FEED/TAME (%s)",
+                                          GetItemInfo(TameFoodFor(cr->type)).short_name);
+                            hud_ctx.hovered_entity_hint = hbuf;
+                        }
+                    }
+
                     const Tile target = world_.GetTile(
                         overlay.hovered_tile.wrapped_x, overlay.hovered_tile.y);
                     const bool backwall_exposed = world_.CanMineBackwall(
@@ -223,7 +391,11 @@ int Game::Run() {
                     if (!IsSolidOpaque(target.foreground) &&
                         target.midground != MidgroundType::kNone) {
                         char tbuf[64];
-                        if (IsInteractiveStation(target.midground)) {
+                        if (target.midground == MidgroundType::kTradePortal) {
+                            std::snprintf(tbuf, sizeof(tbuf), "TRADE PORTAL LV.%d",
+                                          economy_.TradePortalLevel());
+                            hud_ctx.world_hover_hint = "LMB/RMB: OPEN BUY / SELL / JOBS";
+                        } else if (IsInteractiveStation(target.midground)) {
                             std::snprintf(tbuf, sizeof(tbuf), "%s LV.%d",
                                           MidgroundName(target.midground),
                                           world_.GetStationLevel(overlay.hovered_tile.wrapped_x,
@@ -250,7 +422,7 @@ int Game::Run() {
                         char wbuf[48];
                         std::snprintf(wbuf, sizeof(wbuf), "WATER (%d/8)", wl);
                         hud_ctx.world_hover_title = wbuf;
-                        hud_ctx.world_hover_hint = "LMB EMPTY SPACE/SHORE TO MOVE";
+                        hud_ctx.world_hover_hint = "LMB SHORE/EMPTY SPACE TO MOVE";
                     } else if (IsSolidOpaque(target.foreground)) {
                         hud_ctx.world_hover_title = BlockName(target.foreground);
                         hud_ctx.world_hover_hint =
@@ -270,7 +442,7 @@ int Game::Run() {
                         hud_ctx.world_hover_hint =
                             (held.place_block != BlockType::kAir)
                                 ? "LMB: PLACE BLOCK (NEEDS ADJACENT WALL)"
-                                : "LMB: MOVE HERE  |  RMB: QUICK USE";
+                                : "LMB: MOVE HERE  |  RMB: QUICK USE / PLANT";
                     }
                 }
             }
@@ -294,9 +466,28 @@ int Game::Run() {
                         active_item == ItemId::kFlintMachete ||
                         active_item == ItemId::kFlintAxe;
 
+                    const int hit_cid = ecosystem_.FindCreatureNear(
+                        world_, click_pick.world_x, click_pick.world_y, 1.35F);
+
                     if (cur_worker.ContainsWorldPoint(
                             world_, click_pick.world_x, click_pick.world_y)) {
                         cur_worker.ClearQueue();
+                    } else if (hit_cid > 0 && !holding_placeable) {
+                        if (ecosystem_.AttackCreature(
+                                hit_cid, AttackDamageForTool(active_item),
+                                cur_worker.Items())) {
+                            hud_.ShowToast("CREATURE DEFEATED - DROPS COLLECTED!");
+                        }
+                        audio_.Trigger(SoundEvent::kMineHit, 0);
+                    } else if (!IsSolidOpaque(clicked_tile.foreground) &&
+                               clicked_tile.midground == MidgroundType::kTradePortal &&
+                               !holding_placeable && !is_mining_tool) {
+                        if (economy_.CanAccessTradePortal(
+                                world_.GetStationLevel(portal_.x, portal_.y), rules_)) {
+                            hud_.OpenTradePortal(click_pick.wrapped_x, click_pick.y);
+                        } else {
+                            hud_.ShowToast("EXPERT MODE: UPGRADE PORTAL TO LV.6 FIRST");
+                        }
                     } else if (!IsSolidOpaque(clicked_tile.foreground) &&
                                IsInteractiveStation(clicked_tile.midground) &&
                                !holding_placeable && !is_mining_tool) {
@@ -306,14 +497,28 @@ int Game::Run() {
                     } else if (!IsSolidOpaque(clicked_tile.foreground) &&
                                IsStorageContainer(clicked_tile.midground) &&
                                !holding_placeable && !is_mining_tool) {
-                        hud_.OpenContainer(click_pick.wrapped_x,
-                                           click_pick.y,
-                                           clicked_tile.midground);
+                        if (clicked_tile.midground == MidgroundType::kPortalChest &&
+                            !rules_.allow_portal_chests) {
+                            hud_.ShowToast("PORTAL CHEST DISABLED BY WORLD RULES");
+                        } else {
+                            hud_.OpenContainer(click_pick.wrapped_x,
+                                               click_pick.y,
+                                               clicked_tile.midground);
+                        }
+                    } else if (ecosystem_.HarvestAt(
+                                   world_, click_pick.wrapped_x, click_pick.y,
+                                   cur_worker.Items())) {
+                        audio_.Trigger(SoundEvent::kChopWood, 0);
+                        hud_.ShowToast("HARVESTED PLANT!");
                     } else {
-                        cur_worker.QueueOrToggleTile(world_,
-                                                     click_pick.wrapped_x,
-                                                     click_pick.y,
-                                                     click_pick.hit_foreground);
+                        if (cur_worker.QueueOrToggleTile(
+                                world_, click_pick.wrapped_x, click_pick.y,
+                                click_pick.hit_foreground)) {
+                            audio_.Trigger(holding_placeable
+                                               ? SoundEvent::kPlaceBlock
+                                               : SoundEvent::kMineHit,
+                                           click_pick.wrapped_x);
+                        }
                     }
                 }
             } else if (has_rclick && !hud_rconsumed) {
@@ -322,13 +527,40 @@ int Game::Run() {
                 if (rpick.valid) {
                     const Tile clicked_tile =
                         world_.GetTile(rpick.wrapped_x, rpick.y);
+                    const ItemId held_id = cur_worker.Items().ActiveItemId();
+                    const int hit_cid = ecosystem_.FindCreatureNear(
+                        world_, rpick.world_x, rpick.world_y, 1.35F);
+
                     if (cur_worker.ContainsWorldPoint(
                             world_, rpick.world_x, rpick.world_y)) {
                         hud_.ToggleProfile();
+                    } else if (hit_cid > 0) {
+                        if (held_id == ItemId::kRazor &&
+                            ecosystem_.ShaveYak(hit_cid, cur_worker.Items())) {
+                            hud_.ShowToast("SHAVED YAK FOR WOOL & MILK!");
+                            audio_.Trigger(SoundEvent::kCreatureTame, 0);
+                        } else if (held_id == ItemId::kTinBucket &&
+                                   ecosystem_.ScoopAquaticCreature(hit_cid,
+                                                                   cur_worker.Items())) {
+                            hud_.ShowToast("SCOOPED AQUATIC CREATURE!");
+                            audio_.Trigger(SoundEvent::kWaterSplash, 0);
+                        } else if (ecosystem_.FeedCreature(hit_cid, held_id,
+                                                           cur_worker.Items())) {
+                            hud_.ShowToast("FED CREATURE!");
+                            audio_.Trigger(SoundEvent::kCreatureTame, 0);
+                        }
+                    } else if (!IsSolidOpaque(clicked_tile.foreground) &&
+                               clicked_tile.midground == MidgroundType::kTradePortal) {
+                        if (economy_.CanAccessTradePortal(
+                                world_.GetStationLevel(portal_.x, portal_.y), rules_)) {
+                            hud_.OpenTradePortal(rpick.wrapped_x, rpick.y);
+                        } else {
+                            hud_.ShowToast("EXPERT MODE: UPGRADE PORTAL TO LV.6 FIRST");
+                        }
                     } else if (!IsSolidOpaque(clicked_tile.foreground) &&
                                clicked_tile.midground == MidgroundType::kSteamGenerator &&
                                power_.AddGeneratorFuel(world_, rpick.wrapped_x, rpick.y,
-                                                       cur_worker.Items().ActiveItemId())) {
+                                                       held_id)) {
                         cur_worker.Items().ConsumeActiveItem(1);
                     } else if (!IsSolidOpaque(clicked_tile.foreground) &&
                                IsInteractiveStation(clicked_tile.midground)) {
@@ -347,8 +579,14 @@ int Game::Run() {
                             mode = RestMode::kSleepingGoldenBed;
                         }
                         cur_worker.QueueSleepAt(world_, rpick.wrapped_x, rpick.y, mode);
+                    } else if (!IsSolidOpaque(clicked_tile.foreground) &&
+                               TryPlantHeldItem(ecosystem_, world_, rpick.wrapped_x,
+                                                rpick.y, held_id)) {
+                        cur_worker.Items().ConsumeActiveItem(1);
+                        hud_.ShowToast("PLANTED SEED/SAPLING!");
+                        audio_.Trigger(SoundEvent::kPlaceBlock, 0);
                     } else {
-                        const ItemInfo& held = GetItemInfo(cur_worker.Items().ActiveItemId());
+                        const ItemInfo& held = GetItemInfo(held_id);
                         if (held.is_food) {
                             cur_worker.EatFirstAvailableFood();
                         } else {
@@ -382,7 +620,22 @@ int Game::Run() {
 
         const float sim_dt = dt * (all_resting ? 20.0F : 1.0F);
         power_.Step(world_, sky, weather, sim_dt, cam_wx, cam_wy, 48);
-        workers_.UpdateAll(world_, sim_dt, sky, weather, &power_);
+        workers_.UpdateAll(world_, sim_dt, sky, weather, &power_, &rules_);
+        ecosystem_.Step(world_, sky, sim_dt, rules_);
+        economy_.MarkDiscoveredFromInventory(workers_.ActiveWorker().Items());
+        economy_.DepositInventoryCoins(workers_.ActiveWorker().Items());
+
+        bool any_dying = false;
+        for (const Worker& w : workers_.All()) {
+            if (w.Survival().life_state == LifeState::kDying) {
+                any_dying = true;
+                break;
+            }
+        }
+        const bool is_underground =
+            workers_.ActiveWorker().TileY() < world_.SurfaceHeightAt(cam_wx) - 4;
+        audio_.Update(dt, is_underground, any_dying);
+        audio_playback_.PlayQueued(audio_);
 
         fluid_accumulator_ += dt * time_scale;
         int fluid_substeps = 0;
@@ -455,7 +708,8 @@ void Game::UpdateWindowTitle() noexcept {
         GetItemInfo(cur.Items().ActiveItemId());
 
     std::ostringstream title;
-    title << "Blockheads | " << cur.Appearance().name
+    title << "Blockheads [" << GameModeName(rules_.mode) << "] | "
+          << cur.Appearance().name
           << " [" << (cur.Items().ActivePrimary() + 1)
           << "] " << active_info.name
           << " | " << StatusText(cur.Survival())

@@ -4,6 +4,9 @@
 #include "chunk_mesh.hpp"
 #include "climate.hpp"
 #include "crafting.hpp"
+#include "economy.hpp"
+#include "ecosystem.hpp"
+#include "game_rules.hpp"
 #include "storage.hpp"
 #include "worker.hpp"
 #include "worker_manager.hpp"
@@ -22,16 +25,40 @@ struct HudContextState {
     WeatherType weather = WeatherType::kClear;
     bool follow_worker = true;
     bool map_view = false;
+    bool camera_mode = false;
+    bool audio_muted = false;
     bool has_world_hover = false;
     std::string world_hover_title;
     std::string world_hover_hint;
+    std::string hovered_entity_title;
+    std::string hovered_entity_hint;
     const WorkerManager* workers = nullptr;
     const StorageManager* storage = nullptr;
     const PowerNetwork* power = nullptr;
+    const EcosystemManager* ecosystem = nullptr;
+    const EconomyManager* economy = nullptr;
+    const GameRules* rules = nullptr;
+};
+
+struct HudActionResult {
+    bool consumed = false;
+    bool toggle_follow = false;
+    bool toggle_camera_mode = false;
+    bool toggle_audio_mute = false;
+    bool request_save = false;
+    bool request_load = false;
+    bool request_exit = false;
+    bool apply_preset_normal = false;
+    bool apply_preset_expert = false;
+    bool apply_preset_free_trade = false;
+    bool toggle_inf_health = false;
 };
 
 class Hud {
 public:
+    void Update(float dt) noexcept;
+    void ShowToast(const std::string& message, float seconds = 2.6F);
+
     void ToggleProfile() noexcept;
     bool IsProfileOpen() const noexcept;
 
@@ -41,6 +68,9 @@ public:
     void ToggleHelp() noexcept;
     bool IsHelpOpen() const noexcept;
 
+    void TogglePauseMenu() noexcept;
+    bool IsPauseMenuOpen() const noexcept;
+
     void OpenStation(int x, int y, MidgroundType type) noexcept;
     void CloseStation() noexcept;
     bool IsStationOpen() const noexcept;
@@ -48,6 +78,10 @@ public:
     void OpenContainer(int x, int y, MidgroundType type) noexcept;
     void CloseContainer() noexcept;
     bool IsContainerOpen() const noexcept;
+
+    void OpenTradePortal(int x, int y) noexcept;
+    void CloseTradePortal() noexcept;
+    bool IsTradePortalOpen() const noexcept;
 
     // Closes held move state or top-most modal; returns true if anything closed.
     bool CloseTopPanel() noexcept;
@@ -57,7 +91,8 @@ public:
                         int win_width,
                         int win_height,
                         const Worker& worker,
-                        const WorkerManager* workers = nullptr) const noexcept;
+                        const WorkerManager* workers = nullptr,
+                        bool camera_mode = false) const noexcept;
 
     // Returns true if the click landed on a HUD element.
     bool HandleClick(float mouse_x,
@@ -68,7 +103,10 @@ public:
                      Worker& worker,
                      bool* out_toggle_follow = nullptr,
                      WorkerManager* workers = nullptr,
-                     StorageManager* storage = nullptr);
+                     StorageManager* storage = nullptr,
+                     EconomyManager* economy = nullptr,
+                     GameRules* rules = nullptr,
+                     HudActionResult* out_action = nullptr);
 
     // Right-click on HUD slots quick-equips wearables / eats food / swaps back.
     bool HandleRightClick(float mouse_x,
@@ -91,18 +129,27 @@ private:
     bool profile_open_ = false;
     bool inventory_open_ = false;
     bool help_open_ = false;
+    bool pause_menu_open_ = false;
     bool station_open_ = false;
     int station_x_ = 0;
     int station_y_ = 0;
     MidgroundType station_type_ = MidgroundType::kNone;
+    int station_page_ = 0;
     bool container_open_ = false;
     int container_x_ = 0;
     int container_y_ = 0;
     MidgroundType container_type_ = MidgroundType::kNone;
+    bool trade_open_ = false;
+    int trade_x_ = 0;
+    int trade_y_ = 0;
+    int trade_tab_ = 0;   // 0 = BUY, 1 = SELL, 2 = JOBS
+    int trade_page_ = 0;
     int selected_recipe_index_ = 0;
     int craft_quantity_ = 1;
     bool has_moving_slot_ = false;
     SlotRef moving_slot_{};
+    std::string toast_message_;
+    float toast_timer_ = 0.0F;
 };
 
 }  // namespace blockheads
