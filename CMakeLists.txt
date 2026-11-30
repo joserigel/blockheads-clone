@@ -4,6 +4,8 @@ project(Blockheads LANGUAGES CXX)
 
 find_package(OpenGL REQUIRED)
 find_package(glfw3 3.3 REQUIRED)
+find_package(GLEW REQUIRED)
+find_package(glm REQUIRED)
 
 include(FetchContent)
 
@@ -22,10 +24,30 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(assimp)
 
-# Link this target from game targets to use OpenGL and Assimp for model loading.
+# Link this target from game targets to use OpenGL, GLEW, GLM, and Assimp.
 add_library(blockheads_graphics_dependencies INTERFACE)
 target_compile_features(blockheads_graphics_dependencies INTERFACE cxx_std_20)
 target_link_libraries(blockheads_graphics_dependencies INTERFACE OpenGL::GL)
+
+if(TARGET GLEW::GLEW)
+    target_link_libraries(blockheads_graphics_dependencies INTERFACE GLEW::GLEW)
+elseif(TARGET GLEW::glew)
+    target_link_libraries(blockheads_graphics_dependencies INTERFACE GLEW::glew)
+elseif(TARGET GLEW::glew_s)
+    target_link_libraries(blockheads_graphics_dependencies INTERFACE GLEW::glew_s)
+else()
+    message(FATAL_ERROR "The GLEW package was found but did not export a known CMake target")
+endif()
+
+if(TARGET glm::glm)
+    target_link_libraries(blockheads_graphics_dependencies INTERFACE glm::glm)
+elseif(TARGET glm::glm-header-only)
+    target_link_libraries(blockheads_graphics_dependencies INTERFACE glm::glm-header-only)
+elseif(DEFINED GLM_INCLUDE_DIRS)
+    target_include_directories(blockheads_graphics_dependencies INTERFACE ${GLM_INCLUDE_DIRS})
+else()
+    message(FATAL_ERROR "The GLM package was found but did not export a known CMake target or include path")
+endif()
 
 # Assimp exports assimp::assimp in current releases; support the plain
 # `assimp` target exported by some package managers as well.
@@ -41,6 +63,7 @@ add_executable(blockheads
     src/main.cpp
     src/game.cpp
     src/renderer.cpp
+    src/shader.cpp
     src/world.cpp
     src/worker.cpp
 )

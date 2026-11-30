@@ -1,0 +1,33 @@
+#ifndef BLOCKHEADS_SRC_SHADER_HPP_
+#define BLOCKHEADS_SRC_SHADER_HPP_
+
+#include <glm/mat4x4.hpp>
+
+#include <string_view>
+
+namespace blockheads {
+
+class Shader {
+public:
+    Shader() = default;
+    ~Shader();
+
+    Shader(const Shader&) = delete;
+    Shader& operator=(const Shader&) = delete;
+    Shader(Shader&& other) noexcept;
+    Shader& operator=(Shader&& other) noexcept;
+
+    bool Compile(std::string_view vertex_source,
+                 std::string_view fragment_source) noexcept;
+    void Use() const noexcept;
+    void SetMat4(const char* name, const glm::mat4& value) const noexcept;
+    void Reset() noexcept;
+    bool IsValid() const noexcept;
+
+private:
+    unsigned int program_id_ = 0;
+};
+
+}  // namespace blockheads
+
+#endif  // BLOCKHEADS_SRC_SHADER_HPP_

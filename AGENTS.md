@@ -10,7 +10,7 @@ Production C++ code lives in `src/`, with separate modules for startup, renderin
 
 ## Build, Run, and Development Commands
 
-CMake builds the `blockheads` executable. Configure with `cmake -S . -B build`, build with `cmake --build build`, and run with `./build/blockheads`. The current CMake project requires C++20, OpenGL development files, and an installed GLFW 3.3 or newer package; Assimp is fetched during initial configuration. The initial window is 800×600. Document platform-specific graphics dependencies as they are selected.
+CMake builds the `blockheads` executable. Configure with `cmake -S . -B build`, build with `cmake --build build`, and run with `./build/blockheads`. The current CMake project requires C++20, OpenGL development files, GLFW 3.3 or newer, GLEW, and GLM; Assimp is fetched during initial configuration. The initial window is 800×600. Document platform-specific graphics dependencies as they are selected.
 
 ## Coding Style
 
