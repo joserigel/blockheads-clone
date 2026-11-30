@@ -130,6 +130,9 @@ void World::SetForeground(int x, int y, BlockType type) {
     }
     tile.foreground = type;
     chunk.WaterLevelAt(lx, ly) = target_water;
+    if (type == BlockType::kAir) {
+        chunk.FgPaintAt(lx, ly) = 0U;
+    }
     ++chunk.revision;
     ++world_revision_;
 }
@@ -178,11 +181,16 @@ void World::SetBackwall(int x, int y, BlockType type) {
     }
     const int wx = WrapX(x);
     Chunk& chunk = EnsureChunk(wx / kChunkSize, y / kChunkSize);
-    Tile& tile = chunk.At(wx % kChunkSize, y % kChunkSize);
+    const int lx = wx % kChunkSize;
+    const int ly = y % kChunkSize;
+    Tile& tile = chunk.At(lx, ly);
     if (tile.backwall == type) {
         return;
     }
     tile.backwall = type;
+    if (type == BlockType::kAir) {
+        chunk.BgPaintAt(lx, ly) = 0U;
+    }
     ++chunk.revision;
     ++world_revision_;
 }
@@ -197,8 +205,74 @@ void World::SetTile(int x, int y, Tile tile) {
     const int ly = y % kChunkSize;
     chunk.At(lx, ly) = tile;
     chunk.WaterLevelAt(lx, ly) = (tile.foreground == BlockType::kWater) ? 8U : 0U;
+    if (tile.foreground == BlockType::kAir) {
+        chunk.FgPaintAt(lx, ly) = 0U;
+    }
+    if (tile.backwall == BlockType::kAir) {
+        chunk.BgPaintAt(lx, ly) = 0U;
+    }
     ++chunk.revision;
     ++world_revision_;
+}
+
+std::uint8_t World::GetForegroundPaint(int x, int y) const noexcept {
+    if (!IsValidY(y) || config_.width <= 0) {
+        return 0U;
+    }
+    const int wx = WrapX(x);
+    const Chunk* chunk = FindChunk(wx / kChunkSize, y / kChunkSize);
+    if (chunk == nullptr) {
+        return 0U;
+    }
+    return chunk->FgPaintAt(wx % kChunkSize, y % kChunkSize);
+}
+
+void World::SetForegroundPaint(int x, int y, std::uint8_t paint_id) {
+    if (!IsValidY(y) || config_.width <= 0) {
+        return;
+    }
+    const int wx = WrapX(x);
+    Chunk& chunk = EnsureChunk(wx / kChunkSize, y / kChunkSize);
+    const int lx = wx % kChunkSize;
+    const int ly = y % kChunkSize;
+    if (chunk.At(lx, ly).foreground == BlockType::kAir && paint_id != 0U) {
+        return;
+    }
+    if (chunk.FgPaintAt(lx, ly) != paint_id) {
+        chunk.FgPaintAt(lx, ly) = paint_id;
+        ++chunk.revision;
+        ++world_revision_;
+    }
+}
+
+std::uint8_t World::GetBackwallPaint(int x, int y) const noexcept {
+    if (!IsValidY(y) || config_.width <= 0) {
+        return 0U;
+    }
+    const int wx = WrapX(x);
+    const Chunk* chunk = FindChunk(wx / kChunkSize, y / kChunkSize);
+    if (chunk == nullptr) {
+        return 0U;
+    }
+    return chunk->BgPaintAt(wx % kChunkSize, y % kChunkSize);
+}
+
+void World::SetBackwallPaint(int x, int y, std::uint8_t paint_id) {
+    if (!IsValidY(y) || config_.width <= 0) {
+        return;
+    }
+    const int wx = WrapX(x);
+    Chunk& chunk = EnsureChunk(wx / kChunkSize, y / kChunkSize);
+    const int lx = wx % kChunkSize;
+    const int ly = y % kChunkSize;
+    if (chunk.At(lx, ly).backwall == BlockType::kAir && paint_id != 0U) {
+        return;
+    }
+    if (chunk.BgPaintAt(lx, ly) != paint_id) {
+        chunk.BgPaintAt(lx, ly) = paint_id;
+        ++chunk.revision;
+        ++world_revision_;
+    }
 }
 
 std::uint8_t World::GetWaterLevel(int x, int y) const noexcept {

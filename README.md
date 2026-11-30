@@ -14,17 +14,20 @@ The project targets full gameplay parity with *The Blockheads* (2.5D cylindrical
 
 The C++ entry point is `src/main.cpp`. The current source tree separates pure
 simulation (`world`, `world_generator`, `lighting`, `world_clock`, `climate`,
-`fluids`, `inventory`, `crafting`, `survival`, `chunk_mesh`, `texture_atlas`,
-`camera`, `pathfinder`, `worker`) from OpenGL rendering, HUD, and GLFW input
-(`renderer`, `shader`, `hud`, `input`, `game`). Launching the binary opens an
-800×600 OpenGL 3.3 Core window with a 2.5D cylindrical world, biomes & Sky
-Islands, seasonal weather/temperature, finite fluids, dynamic sky/lighting,
-survival HUD, baskets, and station crafting.
+`fluids`, `paint`, `electricity`, `storage`, `inventory`, `crafting`, `survival`,
+`chunk_mesh`, `texture_atlas`, `camera`, `pathfinder`, `worker`,
+`worker_manager`) from OpenGL rendering, HUD, and GLFW input (`renderer`,
+`shader`, `hud`, `input`, `game`). Launching the binary opens an 800×600 OpenGL
+3.3 Core window with a 2.5D cylindrical world, up to 5 Blockheads, industrial
+crafting & electricity grid, rails/boats/elevators/jetpacks, 148-color paint,
+and survival/weather systems.
 
-### Controls (Phase 5)
+### Controls (Phase 6)
 
-- **Queue Move / Mine / Place:** `Left-Click` a tile (`Left-Click` again or `Right-Click` to cancel)
-- **Open Station / Sleep / Quick-Use:** `Left-Click` a station (or `Right-Click` any station/bed even while holding a tool); `Right-Click` held food to eat
+- **Queue Move / Mine / Place / Paint:** `Left-Click` a tile (`Left-Click` again or `Right-Click` to cancel)
+- **Open Station / Container / Sleep / Refuel:** `Left-Click` a station or chest/safe (or `Right-Click` any station/bed/steam-gen even while holding a tool); `Right-Click` held food to eat
+- **Switch / Customize Blockheads:** Click top-left portraits or press `G` to cycle Blockheads; `STYLE` in Profile changes appearance; recruit up to 5 at the **Portal**
+- **Paint Colors (`[`, `]` or `<` / `>`):** Cycle all 148 paint colors while holding a **Paint Bucket**
 - **Interrupt / Clear Queue:** `Left-Click` the Blockhead, `X`, or `Backspace`
 - **Inventory & Equipment (`I` / `Tab` / `[I] BAG`):** `Left-Click` slots to pick up, swap, or stack items; `Right-Click` slots to quick-equip wearables or eat food
 - **Select Hotbar / Basket Slots:** `1`–`7`, `Q` to cycle Basket sub-slots, or click slots directly

@@ -4,7 +4,9 @@
 #include "chunk_mesh.hpp"
 #include "climate.hpp"
 #include "crafting.hpp"
+#include "storage.hpp"
 #include "worker.hpp"
+#include "worker_manager.hpp"
 #include "world.hpp"
 #include "world_clock.hpp"
 
@@ -23,6 +25,9 @@ struct HudContextState {
     bool has_world_hover = false;
     std::string world_hover_title;
     std::string world_hover_hint;
+    const WorkerManager* workers = nullptr;
+    const StorageManager* storage = nullptr;
+    const PowerNetwork* power = nullptr;
 };
 
 class Hud {
@@ -40,6 +45,10 @@ public:
     void CloseStation() noexcept;
     bool IsStationOpen() const noexcept;
 
+    void OpenContainer(int x, int y, MidgroundType type) noexcept;
+    void CloseContainer() noexcept;
+    bool IsContainerOpen() const noexcept;
+
     // Closes held move state or top-most modal; returns true if anything closed.
     bool CloseTopPanel() noexcept;
 
@@ -47,7 +56,8 @@ public:
                         float mouse_y,
                         int win_width,
                         int win_height,
-                        const Worker& worker) const noexcept;
+                        const Worker& worker,
+                        const WorkerManager* workers = nullptr) const noexcept;
 
     // Returns true if the click landed on a HUD element.
     bool HandleClick(float mouse_x,
@@ -56,14 +66,18 @@ public:
                      int win_height,
                      const World& world,
                      Worker& worker,
-                     bool* out_toggle_follow = nullptr);
+                     bool* out_toggle_follow = nullptr,
+                     WorkerManager* workers = nullptr,
+                     StorageManager* storage = nullptr);
 
     // Right-click on HUD slots quick-equips wearables / eats food / swaps back.
     bool HandleRightClick(float mouse_x,
                           float mouse_y,
                           int win_width,
                           int win_height,
-                          Worker& worker);
+                          Worker& worker,
+                          const World* world = nullptr,
+                          StorageManager* storage = nullptr);
 
     std::vector<BlockVertex> BuildVertices(int win_width,
                                            int win_height,
@@ -81,6 +95,10 @@ private:
     int station_x_ = 0;
     int station_y_ = 0;
     MidgroundType station_type_ = MidgroundType::kNone;
+    bool container_open_ = false;
+    int container_x_ = 0;
+    int container_y_ = 0;
+    MidgroundType container_type_ = MidgroundType::kNone;
     int selected_recipe_index_ = 0;
     int craft_quantity_ = 1;
     bool has_moving_slot_ = false;

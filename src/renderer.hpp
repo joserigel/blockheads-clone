@@ -81,11 +81,12 @@ private:
                                    const SkyState& sky,
                                    const RenderOverlayState& overlay,
                                    float aspect_ratio,
-                                   WeatherType weather) noexcept;
+                                   const HudContextState& hud_ctx) noexcept;
     void RenderMapView(const World& world,
                        const Camera& camera,
                        const Worker& worker,
-                       float aspect_ratio) noexcept;
+                       float aspect_ratio,
+                       const HudContextState& hud_ctx) noexcept;
     void RenderHudOverlay(const World& world,
                           const Worker& worker,
                           const Hud& hud,

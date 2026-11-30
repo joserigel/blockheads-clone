@@ -21,7 +21,8 @@ void DislodgeFragileLightIfWet(World& world,
                                FluidStepStats& stats) {
     const Tile tile = world.GetTile(x, y);
     if (tile.midground == MidgroundType::kTorch ||
-        tile.midground == MidgroundType::kOilLantern) {
+        tile.midground == MidgroundType::kOilLantern ||
+        tile.midground == MidgroundType::kLadder) {
         world.SetMidground(x, y, MidgroundType::kNone);
         ++stats.dislodged_lights;
     }

@@ -1,6 +1,7 @@
 #include "chunk_mesh.hpp"
 
 #include "lighting.hpp"
+#include "paint.hpp"
 #include "texture_atlas.hpp"
 
 #include <algorithm>
@@ -357,13 +358,131 @@ void EmitMidgroundLightFixture(std::vector<BlockVertex>& out,
         return;
     }
 
-    if (type == MidgroundType::kKiln || type == MidgroundType::kFurnace) {
-        const bool is_furnace = (type == MidgroundType::kFurnace);
+    if (type == MidgroundType::kKiln || type == MidgroundType::kFurnace ||
+        type == MidgroundType::kRefinery) {
+        const bool is_furnace = (type == MidgroundType::kFurnace ||
+                                 type == MidgroundType::kRefinery);
         EmitFrontQuad(out, wx + 0.10F, wy, wx + 0.90F, wy + 0.88F, -0.76F,
                       {{0.85F, 0.85F, 0.85F, 0.85F}}, 1.0F,
                       is_furnace ? metal_uv : stone_uv, tile_light);
         EmitColoredQuad(out, wx + 0.30F, wy + 0.10F, wx + 0.70F, wy + 0.46F,
                         -0.73F, 1.00F, 0.48F, 0.14F, -1.0F, 1.0F, white_uv);
+        return;
+    }
+
+    if (type == MidgroundType::kLadder) {
+        EmitFrontQuad(out, wx + 0.20F, wy, wx + 0.30F, wy + 1.00F, -0.78F,
+                      {{0.95F, 0.95F, 0.95F, 0.95F}}, 1.0F, wood_uv, tile_light);
+        EmitFrontQuad(out, wx + 0.70F, wy, wx + 0.80F, wy + 1.00F, -0.78F,
+                      {{0.95F, 0.95F, 0.95F, 0.95F}}, 1.0F, wood_uv, tile_light);
+        for (int r = 0; r < 4; ++r) {
+            const float ry = wy + 0.12F + static_cast<float>(r) * 0.24F;
+            EmitFrontQuad(out, wx + 0.30F, ry, wx + 0.70F, ry + 0.08F, -0.77F,
+                          {{0.90F, 0.90F, 0.90F, 0.90F}}, 1.0F, wood_uv, tile_light);
+        }
+        return;
+    }
+
+    if (type == MidgroundType::kStairs) {
+        for (int s = 0; s < 4; ++s) {
+            const float sx = wx + static_cast<float>(s) * 0.25F;
+            const float sy = wy + static_cast<float>(s) * 0.25F;
+            EmitFrontQuad(out, sx, wy, sx + 0.25F, sy + 0.25F, -0.76F,
+                          {{0.92F, 0.92F, 0.92F, 0.92F}}, 1.0F, wood_uv, tile_light);
+        }
+        return;
+    }
+
+    if (type == MidgroundType::kWoodenDoor || type == MidgroundType::kIronDoor ||
+        type == MidgroundType::kTrapdoor) {
+        const UvRect& uv = (type == MidgroundType::kIronDoor) ? metal_uv : wood_uv;
+        if (type == MidgroundType::kTrapdoor) {
+            EmitFrontQuad(out, wx + 0.04F, wy + 0.78F, wx + 0.96F, wy + 0.96F, -0.72F,
+                          {{0.95F, 0.95F, 0.95F, 0.95F}}, 1.0F, uv, tile_light);
+        } else {
+            EmitFrontQuad(out, wx + 0.36F, wy, wx + 0.64F, wy + 1.00F, -0.68F,
+                          {{0.95F, 0.95F, 0.95F, 0.95F}}, 1.0F, uv, tile_light);
+        }
+        return;
+    }
+
+    if (type == MidgroundType::kElevatorShaft || type == MidgroundType::kElevatorMotor) {
+        EmitFrontQuad(out, wx + 0.14F, wy, wx + 0.24F, wy + 1.00F, -0.82F,
+                      {{0.85F, 0.85F, 0.85F, 0.85F}}, 1.0F, metal_uv, tile_light);
+        EmitFrontQuad(out, wx + 0.76F, wy, wx + 0.86F, wy + 1.00F, -0.82F,
+                      {{0.85F, 0.85F, 0.85F, 0.85F}}, 1.0F, metal_uv, tile_light);
+        EmitFrontQuad(out, wx + 0.24F, wy, wx + 0.76F, wy + 0.14F, -0.74F,
+                      {{0.95F, 0.95F, 0.95F, 0.95F}}, 1.0F, metal_uv, tile_light);
+        if (type == MidgroundType::kElevatorMotor) {
+            EmitColoredQuad(out, wx + 0.24F, wy + 0.45F, wx + 0.76F, wy + 0.92F,
+                            -0.72F, 0.88F, 0.56F, 0.20F, tile_light.sky, tile_light.block, white_uv);
+        }
+        return;
+    }
+
+    if (type == MidgroundType::kRail || type == MidgroundType::kTrainStation) {
+        EmitFrontQuad(out, wx, wy, wx + 1.00F, wy + 0.12F, -0.72F,
+                      {{0.92F, 0.92F, 0.92F, 0.92F}}, 1.0F, metal_uv, tile_light);
+        if (type == MidgroundType::kTrainStation) {
+            EmitFrontQuad(out, wx + 0.08F, wy + 0.12F, wx + 0.92F, wy + 0.96F, -0.78F,
+                          {{0.92F, 0.92F, 0.92F, 0.92F}}, 1.0F, wood_uv, tile_light);
+            EmitColoredQuad(out, wx + 0.20F, wy + 0.70F, wx + 0.80F, wy + 0.92F,
+                            -0.74F, 0.86F, 0.26F, 0.20F, tile_light.sky, tile_light.block, white_uv);
+        }
+        return;
+    }
+
+    if (type == MidgroundType::kCopperWire) {
+        EmitColoredQuad(out, wx + 0.40F, wy, wx + 0.60F, wy + 1.00F,
+                        -0.84F, 0.88F, 0.48F, 0.20F, tile_light.sky, tile_light.block, white_uv);
+        EmitColoredQuad(out, wx, wy + 0.40F, wx + 1.00F, wy + 0.60F,
+                        -0.84F, 0.88F, 0.48F, 0.20F, tile_light.sky, tile_light.block, white_uv);
+        return;
+    }
+
+    if (type == MidgroundType::kSteamGenerator || type == MidgroundType::kSolarPanel ||
+        type == MidgroundType::kFlywheel) {
+        EmitFrontQuad(out, wx + 0.10F, wy, wx + 0.90F, wy + 0.78F, -0.74F,
+                      {{0.88F, 0.88F, 0.88F, 0.88F}}, 1.0F, metal_uv, tile_light);
+        if (type == MidgroundType::kSteamGenerator) {
+            EmitColoredQuad(out, wx + 0.24F, wy + 0.14F, wx + 0.76F, wy + 0.46F,
+                            -0.70F, 0.96F, 0.46F, 0.16F, -1.0F, 1.0F, white_uv);
+        } else if (type == MidgroundType::kSolarPanel) {
+            EmitColoredQuad(out, wx + 0.08F, wy + 0.60F, wx + 0.92F, wy + 0.90F,
+                            -0.70F, 0.16F, 0.44F, 0.90F, tile_light.sky, tile_light.block, white_uv);
+        } else {
+            EmitColoredQuad(out, wx + 0.22F, wy + 0.18F, wx + 0.78F, wy + 0.74F,
+                            -0.70F, 0.92F, 0.74F, 0.24F, tile_light.sky, tile_light.block, white_uv);
+        }
+        return;
+    }
+
+    if (type == MidgroundType::kSafe || type == MidgroundType::kDisplayCabinet ||
+        type == MidgroundType::kFeederChest || type == MidgroundType::kPortalChest ||
+        type == MidgroundType::kOwnershipSign) {
+        if (type == MidgroundType::kOwnershipSign) {
+            EmitFrontQuad(out, wx + 0.44F, wy, wx + 0.56F, wy + 0.48F, -0.78F,
+                          {{0.90F, 0.90F, 0.90F, 0.90F}}, 1.0F, wood_uv, tile_light);
+            EmitColoredQuad(out, wx + 0.18F, wy + 0.46F, wx + 0.82F, wy + 0.86F,
+                            -0.74F, 0.86F, 0.68F, 0.36F, tile_light.sky, tile_light.block, white_uv);
+        } else if (type == MidgroundType::kPortalChest) {
+            EmitColoredQuad(out, wx + 0.12F, wy, wx + 0.88F, wy + 0.64F,
+                            -0.76F, 0.24F, 0.58F, 0.94F, tile_light.sky, tile_light.block, white_uv);
+            EmitColoredQuad(out, wx + 0.40F, wy + 0.30F, wx + 0.60F, wy + 0.48F,
+                            -0.72F, 0.76F, 0.96F, 1.00F, -1.0F, 1.0F, white_uv);
+        } else {
+            EmitFrontQuad(out, wx + 0.14F, wy, wx + 0.86F, wy + 0.66F, -0.76F,
+                          {{0.88F, 0.88F, 0.88F, 0.88F}}, 1.0F,
+                          (type == MidgroundType::kSafe) ? metal_uv : wood_uv, tile_light);
+        }
+        return;
+    }
+
+    if (type == MidgroundType::kGoldenBed) {
+        EmitColoredQuad(out, wx + 0.06F, wy, wx + 0.94F, wy + 0.28F,
+                        -0.76F, 0.98F, 0.82F, 0.22F, tile_light.sky, tile_light.block, white_uv);
+        EmitColoredQuad(out, wx + 0.08F, wy + 0.28F, wx + 0.92F, wy + 0.46F,
+                        -0.74F, 0.88F, 0.22F, 0.26F, tile_light.sky, tile_light.block, white_uv);
         return;
     }
 
@@ -509,6 +628,8 @@ ChunkMeshData BuildChunkMesh(const World& world, int chunk_x, int chunk_y) {
 
             if (tile.foreground == BlockType::kGlass) {
                 const UvRect glass_uv = GetAtlasUv(AtlasTile::kGlass);
+                const PaintRgb gp = PaintColorRgb(world.GetForegroundPaint(wx, wy));
+                const std::size_t g_start = mesh.translucent_vertices.size();
                 EmitFrontQuad(mesh.translucent_vertices,
                               x0,
                               y0,
@@ -532,7 +653,15 @@ ChunkMeshData BuildChunkMesh(const World& world, int chunk_x, int chunk_y) {
                                 glass_uv,
                                 self_light);
                 }
+                if (gp.r != 1.0F || gp.g != 1.0F || gp.b != 1.0F) {
+                    for (std::size_t i = g_start; i < mesh.translucent_vertices.size(); ++i) {
+                        mesh.translucent_vertices[i].r *= gp.r;
+                        mesh.translucent_vertices[i].g *= gp.g;
+                        mesh.translucent_vertices[i].b *= gp.b;
+                    }
+                }
                 if (tile.backwall != BlockType::kAir) {
+                    const std::size_t gb_start = mesh.opaque_vertices.size();
                     EmitFrontQuad(mesh.opaque_vertices,
                                   x0,
                                   y0,
@@ -543,6 +672,14 @@ ChunkMeshData BuildChunkMesh(const World& world, int chunk_x, int chunk_y) {
                                   1.0F,
                                   GetAtlasUv(AtlasTileForBackwall(tile.backwall)),
                                   self_light);
+                    const PaintRgb bp = PaintColorRgb(world.GetBackwallPaint(wx, wy));
+                    if (bp.r != 1.0F || bp.g != 1.0F || bp.b != 1.0F) {
+                        for (std::size_t i = gb_start; i < mesh.opaque_vertices.size(); ++i) {
+                            mesh.opaque_vertices[i].r *= bp.r;
+                            mesh.opaque_vertices[i].g *= bp.g;
+                            mesh.opaque_vertices[i].b *= bp.b;
+                        }
+                    }
                 }
                 continue;
             }
@@ -647,11 +784,15 @@ ChunkMeshData BuildChunkMesh(const World& world, int chunk_x, int chunk_y) {
                 }
 
                 const ColorRgb tint = SolidBlockTint(tile.foreground);
-                if (tint.r != 1.0F || tint.g != 1.0F || tint.b != 1.0F) {
+                const PaintRgb paint = PaintColorRgb(world.GetForegroundPaint(wx, wy));
+                const float mul_r = tint.r * paint.r;
+                const float mul_g = tint.g * paint.g;
+                const float mul_b = tint.b * paint.b;
+                if (mul_r != 1.0F || mul_g != 1.0F || mul_b != 1.0F) {
                     for (std::size_t i = vert_start; i < mesh.opaque_vertices.size(); ++i) {
-                        mesh.opaque_vertices[i].r *= tint.r;
-                        mesh.opaque_vertices[i].g *= tint.g;
-                        mesh.opaque_vertices[i].b *= tint.b;
+                        mesh.opaque_vertices[i].r *= mul_r;
+                        mesh.opaque_vertices[i].g *= mul_g;
+                        mesh.opaque_vertices[i].b *= mul_b;
                     }
                 }
             } else {
@@ -664,6 +805,7 @@ ChunkMeshData BuildChunkMesh(const World& world, int chunk_x, int chunk_y) {
                         base_shade * ComputeCornerAo(world, wx, wy, 1, 1),
                         base_shade * ComputeCornerAo(world, wx, wy, -1, 1),
                     }};
+                    const std::size_t bw_start = mesh.opaque_vertices.size();
                     EmitFrontQuad(mesh.opaque_vertices,
                                   x0,
                                   y0,
@@ -674,6 +816,14 @@ ChunkMeshData BuildChunkMesh(const World& world, int chunk_x, int chunk_y) {
                                   1.0F,
                                   GetAtlasUv(AtlasTileForBackwall(tile.backwall)),
                                   self_light);
+                    const PaintRgb b_paint = PaintColorRgb(world.GetBackwallPaint(wx, wy));
+                    if (b_paint.r != 1.0F || b_paint.g != 1.0F || b_paint.b != 1.0F) {
+                        for (std::size_t i = bw_start; i < mesh.opaque_vertices.size(); ++i) {
+                            mesh.opaque_vertices[i].r *= b_paint.r;
+                            mesh.opaque_vertices[i].g *= b_paint.g;
+                            mesh.opaque_vertices[i].b *= b_paint.b;
+                        }
+                    }
                 }
                 if (tile.midground != MidgroundType::kNone) {
                     EmitMidgroundLightFixture(

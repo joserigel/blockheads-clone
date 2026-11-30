@@ -1,0 +1,165 @@
+#include "worker_manager.hpp"
+
+#include <algorithm>
+#include <array>
+
+namespace blockheads {
+
+namespace {
+
+const std::array<WorkerAppearance, kMaxBlockheads> kPresetAppearances = {{
+    {"William", {0.92F, 0.75F, 0.58F}, {0.27F, 0.18F, 0.12F}, {0.18F, 0.46F, 0.80F}, {0.26F, 0.32F, 0.46F}},
+    {"Clara", {0.95F, 0.80F, 0.66F}, {0.72F, 0.24F, 0.16F}, {0.78F, 0.26F, 0.42F}, {0.22F, 0.28F, 0.40F}},
+    {"Marcus", {0.62F, 0.42F, 0.28F}, {0.14F, 0.12F, 0.12F}, {0.22F, 0.64F, 0.36F}, {0.32F, 0.26F, 0.20F}},
+    {"Elena", {0.88F, 0.72F, 0.56F}, {0.88F, 0.72F, 0.24F}, {0.62F, 0.32F, 0.76F}, {0.24F, 0.28F, 0.38F}},
+    {"Kenji", {0.90F, 0.76F, 0.60F}, {0.16F, 0.18F, 0.24F}, {0.86F, 0.52F, 0.18F}, {0.24F, 0.26F, 0.32F}},
+}};
+
+}  // namespace
+
+void WorkerManager::SpawnInitial(const World& world,
+                                 SpawnLocation spawn,
+                                 SpawnLocation portal) {
+    workers_.clear();
+    workers_.reserve(kMaxBlockheads);
+    workers_.emplace_back();
+    workers_.back().SpawnAt(world, spawn.x, spawn.y);
+    workers_.back().SetPortalLocation(portal);
+    workers_.back().SetAppearance(kPresetAppearances[0]);
+    active_index_ = 0;
+}
+
+int WorkerManager::Count() const noexcept {
+    return static_cast<int>(workers_.size());
+}
+
+int WorkerManager::ActiveIndex() const noexcept {
+    return active_index_;
+}
+
+bool WorkerManager::SelectWorker(int index) noexcept {
+    if (index < 0 || index >= Count()) {
+        return false;
+    }
+    active_index_ = index;
+    return true;
+}
+
+Worker& WorkerManager::ActiveWorker() noexcept {
+    return workers_[static_cast<std::size_t>(active_index_)];
+}
+
+const Worker& WorkerManager::ActiveWorker() const noexcept {
+    return workers_[static_cast<std::size_t>(active_index_)];
+}
+
+Worker& WorkerManager::At(int index) noexcept {
+    return workers_[static_cast<std::size_t>(index)];
+}
+
+const Worker& WorkerManager::At(int index) const noexcept {
+    return workers_[static_cast<std::size_t>(index)];
+}
+
+const std::vector<Worker>& WorkerManager::All() const noexcept {
+    return workers_;
+}
+
+bool WorkerManager::RecruitCostForNext(int& out_tc,
+                                         ItemId& out_fruit) const noexcept {
+    const int n = Count();
+    if (n <= 0 || n >= kMaxBlockheads) {
+        return false;
+    }
+    constexpr std::array<int, 4> kTcCosts = {{50, 100, 150, 200}};
+    constexpr std::array<ItemId, 4> kFruits = {{
+        ItemId::kApple,
+        ItemId::kCarrot,
+        ItemId::kApple,
+        ItemId::kCarrot,
+    }};
+    out_tc = kTcCosts[static_cast<std::size_t>(n - 1)];
+    out_fruit = kFruits[static_cast<std::size_t>(n - 1)];
+    return true;
+}
+
+bool WorkerManager::CanRecruitNext() const noexcept {
+    if (workers_.empty()) {
+        return false;
+    }
+    int tc_cost = 0;
+    ItemId fruit = ItemId::kNone;
+    if (!RecruitCostForNext(tc_cost, fruit)) {
+        return false;
+    }
+    const Inventory& inv = ActiveWorker().Items();
+    return inv.CountItem(ItemId::kTimeCrystal) >= tc_cost &&
+           inv.CountItem(fruit) >= 1;
+}
+
+bool WorkerManager::RecruitAtPortal(const World& world, SpawnLocation portal) {
+    if (!CanRecruitNext()) {
+        return false;
+    }
+    int tc_cost = 0;
+    ItemId fruit = ItemId::kNone;
+    if (!RecruitCostForNext(tc_cost, fruit)) {
+        return false;
+    }
+    Inventory& inv = ActiveWorker().Items();
+    if (!inv.RemoveItem(ItemId::kTimeCrystal, tc_cost) ||
+        !inv.RemoveItem(fruit, 1)) {
+        return false;
+    }
+
+    const int new_idx = Count();
+    workers_.emplace_back();
+    workers_.back().SpawnAt(world, portal.x, portal.y);
+    workers_.back().SetPortalLocation(portal);
+    workers_.back().SetAppearance(
+        kPresetAppearances[static_cast<std::size_t>(new_idx % kMaxBlockheads)]);
+    active_index_ = new_idx;
+    return true;
+}
+
+bool WorkerManager::AllRestingOrMeditating() const noexcept {
+    if (workers_.empty()) {
+        return false;
+    }
+    for (const Worker& w : workers_) {
+        if (!w.IsRestingOrMeditating()) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool WorkerManager::AnyNeedsAir() const noexcept {
+    for (const Worker& w : workers_) {
+        if (w.Survival().air < 99.5F) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void WorkerManager::UpdateAll(World& world,
+                              float dt,
+                              const SkyState& sky,
+                              WeatherType weather,
+                              const PowerNetwork* power) {
+    const bool is_night = (sky.time_of_day < 0.25F || sky.time_of_day > 0.75F);
+    for (Worker& w : workers_) {
+        const int wx = world.WrapX(w.TileX());
+        const int wy = std::clamp(w.TileY(), 0, std::max(0, world.Height() - 1));
+        const float temp_c = ComputeTemperatureCelsius(world, sky, wx, wy);
+        w.Update(world,
+                 dt,
+                 is_night,
+                 temp_c,
+                 weather == WeatherType::kRain,
+                 power);
+    }
+}
+
+}  // namespace blockheads

@@ -158,27 +158,50 @@ enum class MidgroundType : std::uint8_t {
     kSoftBed,
     kWoodenChest,
     kGoldenChest,
+    kTailorBench,
+    kDyeBench,
+    kMixingBench,
+    kPress,
+    kBuildersBench,
+    kMetalworkBench,
+    kArmorBench,
+    kTrainYard,
+    kRefinery,
+    kElectricSluice,
+    kEggExtractor,
+    kSteamGenerator,
+    kSolarPanel,
+    kFlywheel,
+    kCopperWire,
+    kElevatorMotor,
+    kLadder,
+    kStairs,
+    kWoodenDoor,
+    kIronDoor,
+    kTrapdoor,
+    kElevatorShaft,
+    kRail,
+    kTrainStation,
+    kSafe,
+    kDisplayCabinet,
+    kFeederChest,
+    kPortalChest,
+    kOwnershipSign,
+    kGoldenBed,
 };
 
 constexpr std::uint8_t MidgroundLightRadius(MidgroundType type) noexcept {
     switch (type) {
-        case MidgroundType::kNone:
-        case MidgroundType::kWorkbench:
-        case MidgroundType::kWoodworkBench:
-        case MidgroundType::kCraftBench:
-        case MidgroundType::kToolBench:
-        case MidgroundType::kWoodenBed:
-        case MidgroundType::kSoftBed:
-        case MidgroundType::kWoodenChest:
-        case MidgroundType::kGoldenChest:
-            return 0;
         case MidgroundType::kTorch:
         case MidgroundType::kIceTorch:
             return 9;
         case MidgroundType::kKiln:
             return 8;
+        case MidgroundType::kPortalChest:
+            return 6;
         case MidgroundType::kPortal:
         case MidgroundType::kFurnace:
+        case MidgroundType::kSteamGenerator:
             return 10;
         case MidgroundType::kCampfire:
             return 12;
@@ -186,8 +209,9 @@ constexpr std::uint8_t MidgroundLightRadius(MidgroundType type) noexcept {
             return 20;
         case MidgroundType::kSteelLantern:
             return 24;
+        default:
+            return 0;
     }
-    return 0;
 }
 
 constexpr bool IsInteractiveStation(MidgroundType type) noexcept {
@@ -200,6 +224,64 @@ constexpr bool IsInteractiveStation(MidgroundType type) noexcept {
         case MidgroundType::kToolBench:
         case MidgroundType::kKiln:
         case MidgroundType::kFurnace:
+        case MidgroundType::kTailorBench:
+        case MidgroundType::kDyeBench:
+        case MidgroundType::kMixingBench:
+        case MidgroundType::kPress:
+        case MidgroundType::kBuildersBench:
+        case MidgroundType::kMetalworkBench:
+        case MidgroundType::kArmorBench:
+        case MidgroundType::kTrainYard:
+        case MidgroundType::kRefinery:
+        case MidgroundType::kElectricSluice:
+        case MidgroundType::kEggExtractor:
+            return true;
+        default:
+            return false;
+    }
+}
+
+constexpr bool RequiresElectricity(MidgroundType type) noexcept {
+    return type == MidgroundType::kRefinery ||
+           type == MidgroundType::kElectricSluice ||
+           type == MidgroundType::kEggExtractor ||
+           type == MidgroundType::kElevatorMotor;
+}
+
+constexpr bool IsStorageContainer(MidgroundType type) noexcept {
+    switch (type) {
+        case MidgroundType::kWoodenChest:
+        case MidgroundType::kGoldenChest:
+        case MidgroundType::kSafe:
+        case MidgroundType::kDisplayCabinet:
+        case MidgroundType::kFeederChest:
+        case MidgroundType::kPortalChest:
+            return true;
+        default:
+            return false;
+    }
+}
+
+constexpr bool IsClimbableMidground(MidgroundType type) noexcept {
+    return type == MidgroundType::kLadder || type == MidgroundType::kStairs ||
+           type == MidgroundType::kTrapdoor || type == MidgroundType::kElevatorShaft;
+}
+
+constexpr bool IsDoorOrTrapdoor(MidgroundType type) noexcept {
+    return type == MidgroundType::kWoodenDoor || type == MidgroundType::kIronDoor ||
+           type == MidgroundType::kTrapdoor;
+}
+
+constexpr bool IsPowerConductor(MidgroundType type) noexcept {
+    switch (type) {
+        case MidgroundType::kCopperWire:
+        case MidgroundType::kSteamGenerator:
+        case MidgroundType::kSolarPanel:
+        case MidgroundType::kFlywheel:
+        case MidgroundType::kElevatorMotor:
+        case MidgroundType::kRefinery:
+        case MidgroundType::kElectricSluice:
+        case MidgroundType::kEggExtractor:
             return true;
         default:
             return false;
@@ -207,7 +289,8 @@ constexpr bool IsInteractiveStation(MidgroundType type) noexcept {
 }
 
 constexpr bool IsBed(MidgroundType type) noexcept {
-    return type == MidgroundType::kWoodenBed || type == MidgroundType::kSoftBed;
+    return type == MidgroundType::kWoodenBed || type == MidgroundType::kSoftBed ||
+           type == MidgroundType::kGoldenBed;
 }
 
 constexpr const char* MidgroundName(MidgroundType type) noexcept {
@@ -246,6 +329,66 @@ constexpr const char* MidgroundName(MidgroundType type) noexcept {
             return "Wooden Chest";
         case MidgroundType::kGoldenChest:
             return "Golden Chest";
+        case MidgroundType::kTailorBench:
+            return "Tailor Bench";
+        case MidgroundType::kDyeBench:
+            return "Dye Bench";
+        case MidgroundType::kMixingBench:
+            return "Mixing Bench";
+        case MidgroundType::kPress:
+            return "Press";
+        case MidgroundType::kBuildersBench:
+            return "Builders Bench";
+        case MidgroundType::kMetalworkBench:
+            return "Metalwork Bench";
+        case MidgroundType::kArmorBench:
+            return "Armor Bench";
+        case MidgroundType::kTrainYard:
+            return "Train Yard";
+        case MidgroundType::kRefinery:
+            return "Refinery";
+        case MidgroundType::kElectricSluice:
+            return "Electric Sluice";
+        case MidgroundType::kEggExtractor:
+            return "Egg Extractor";
+        case MidgroundType::kSteamGenerator:
+            return "Steam Generator";
+        case MidgroundType::kSolarPanel:
+            return "Solar Panel";
+        case MidgroundType::kFlywheel:
+            return "Flywheel";
+        case MidgroundType::kCopperWire:
+            return "Copper Wire";
+        case MidgroundType::kElevatorMotor:
+            return "Elevator Motor";
+        case MidgroundType::kLadder:
+            return "Ladder";
+        case MidgroundType::kStairs:
+            return "Stairs";
+        case MidgroundType::kWoodenDoor:
+            return "Wooden Door";
+        case MidgroundType::kIronDoor:
+            return "Iron Door";
+        case MidgroundType::kTrapdoor:
+            return "Trapdoor";
+        case MidgroundType::kElevatorShaft:
+            return "Elevator Shaft";
+        case MidgroundType::kRail:
+            return "Rail";
+        case MidgroundType::kTrainStation:
+            return "Train Station";
+        case MidgroundType::kSafe:
+            return "Safe";
+        case MidgroundType::kDisplayCabinet:
+            return "Display Cabinet";
+        case MidgroundType::kFeederChest:
+            return "Feeder Chest";
+        case MidgroundType::kPortalChest:
+            return "Portal Chest";
+        case MidgroundType::kOwnershipSign:
+            return "Ownership Sign";
+        case MidgroundType::kGoldenBed:
+            return "Golden Bed";
     }
     return "Station";
 }
@@ -276,6 +419,8 @@ struct Chunk {
     std::array<std::uint8_t, kChunkSize * kChunkSize> block_light{};
     std::array<std::uint8_t, kChunkSize * kChunkSize> explored{};
     std::array<std::uint8_t, kChunkSize * kChunkSize> water_level{};
+    std::array<std::uint8_t, kChunkSize * kChunkSize> fg_paint{};
+    std::array<std::uint8_t, kChunkSize * kChunkSize> bg_paint{};
 
     const Tile& At(int local_x, int local_y) const noexcept {
         return tiles[static_cast<std::size_t>(local_y * kChunkSize + local_x)];
@@ -315,6 +460,22 @@ struct Chunk {
 
     std::uint8_t& WaterLevelAt(int local_x, int local_y) noexcept {
         return water_level[static_cast<std::size_t>(local_y * kChunkSize + local_x)];
+    }
+
+    std::uint8_t FgPaintAt(int local_x, int local_y) const noexcept {
+        return fg_paint[static_cast<std::size_t>(local_y * kChunkSize + local_x)];
+    }
+
+    std::uint8_t& FgPaintAt(int local_x, int local_y) noexcept {
+        return fg_paint[static_cast<std::size_t>(local_y * kChunkSize + local_x)];
+    }
+
+    std::uint8_t BgPaintAt(int local_x, int local_y) const noexcept {
+        return bg_paint[static_cast<std::size_t>(local_y * kChunkSize + local_x)];
+    }
+
+    std::uint8_t& BgPaintAt(int local_x, int local_y) noexcept {
+        return bg_paint[static_cast<std::size_t>(local_y * kChunkSize + local_x)];
     }
 };
 
@@ -364,6 +525,11 @@ public:
 
     std::uint8_t GetWaterLevel(int x, int y) const noexcept;
     void SetWaterLevel(int x, int y, std::uint8_t level);
+
+    std::uint8_t GetForegroundPaint(int x, int y) const noexcept;
+    void SetForegroundPaint(int x, int y, std::uint8_t paint_id);
+    std::uint8_t GetBackwallPaint(int x, int y) const noexcept;
+    void SetBackwallPaint(int x, int y, std::uint8_t paint_id);
 
     int LandmarkX(int index) const noexcept;
     int MagmaHeightAt(int x) const noexcept;

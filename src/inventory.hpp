@@ -98,7 +98,103 @@ enum class ItemId : std::uint16_t {
     kSunriseHat,
     kSouthPoleBoots,
     kSunsetSkirt,
+    // Phase 6 items
+    kSteelIngot,
+    kCarbonFiber,
+    kOil,
+    kJetpackFuel,
+    kPigmentRed,
+    kPigmentBlue,
+    kPigmentYellow,
+    kTinBucket,
+    kIronPickaxe,
+    kSteelPickaxe,
+    kGoldPickaxe,
+    kTitaniumPickaxe,
+    kAmethystPickaxe,
+    kSapphirePickaxe,
+    kEmeraldPickaxe,
+    kRubyPickaxe,
+    kDiamondPickaxe,
+    kIronHelmet,
+    kIceArmor,
+    kTitaniumArmor,
+    kTinFoilHat,
+    kJetpack,
+    kBoat,
+    kRailHandcar,
+    kSteamLocomotive,
+    kPaintBucket,
+    kPaintStripper,
+    kTailorBench,
+    kDyeBench,
+    kMixingBench,
+    kPress,
+    kBuildersBench,
+    kMetalworkBench,
+    kArmorBench,
+    kTrainYard,
+    kRefinery,
+    kElectricSluice,
+    kEggExtractor,
+    kSteamGenerator,
+    kSolarPanel,
+    kFlywheel,
+    kCopperWire,
+    kElevatorMotor,
+    kLadder,
+    kStairs,
+    kWoodenDoor,
+    kIronDoor,
+    kTrapdoor,
+    kElevatorShaft,
+    kRail,
+    kTrainStation,
+    kSafe,
+    kDisplayCabinet,
+    kFeederChest,
+    kPortalChest,
+    kOwnershipSign,
+    kGoldenBed,
+    kItemCount,
 };
+
+constexpr int GetGemPickaxeMultiplier(ItemId id) noexcept {
+    switch (id) {
+        case ItemId::kAmethystPickaxe:
+            return 2;
+        case ItemId::kSapphirePickaxe:
+            return 3;
+        case ItemId::kEmeraldPickaxe:
+            return 4;
+        case ItemId::kRubyPickaxe:
+            return 5;
+        case ItemId::kDiamondPickaxe:
+            return 6;
+        default:
+            return 1;
+    }
+}
+
+constexpr bool IsPickaxeTool(ItemId id) noexcept {
+    switch (id) {
+        case ItemId::kFlintPickaxe:
+        case ItemId::kStonePickaxe:
+        case ItemId::kBronzePickaxe:
+        case ItemId::kIronPickaxe:
+        case ItemId::kSteelPickaxe:
+        case ItemId::kGoldPickaxe:
+        case ItemId::kTitaniumPickaxe:
+        case ItemId::kAmethystPickaxe:
+        case ItemId::kSapphirePickaxe:
+        case ItemId::kEmeraldPickaxe:
+        case ItemId::kRubyPickaxe:
+        case ItemId::kDiamondPickaxe:
+            return true;
+        default:
+            return false;
+    }
+}
 
 struct ItemInfo {
     const char* name = "Empty";

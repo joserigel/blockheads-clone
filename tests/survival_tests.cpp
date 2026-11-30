@@ -57,7 +57,7 @@ void TestCraftingProgressionAndRecipes() {
 
     const auto portal_recipes =
         blockheads::GetRecipesForStation(blockheads::MidgroundType::kPortal, 1);
-    Expect(portal_recipes.size() == 1 &&
+    Expect(!portal_recipes.empty() &&
                portal_recipes[0].output == blockheads::ItemId::kWorkbench,
            "Portal should offer Warp Workbench for 1 Dirt");
     Expect(blockheads::CanCraftRecipe(inv, portal_recipes[0], 1),

@@ -1,5 +1,6 @@
 #include "hud.hpp"
 
+#include "paint.hpp"
 #include "texture_atlas.hpp"
 
 #include <algorithm>
@@ -180,8 +181,12 @@ void AppendProgressBar(std::vector<BlockVertex>& out,
     }
 }
 
+Rect PortraitRectFor(int index) noexcept {
+    return Rect{12.0F, 12.0F + static_cast<float>(index) * 56.0F, 154.0F, 52.0F};
+}
+
 Rect PortraitRect() noexcept {
-    return Rect{12.0F, 12.0F, 154.0F, 52.0F};
+    return PortraitRectFor(0);
 }
 
 Rect HelpTopBtnRect(int win_w) noexcept {
@@ -281,12 +286,70 @@ HelpLayout ComputeHelpLayout(int win_w, int win_h) noexcept {
 }
 
 struct ProfileLayout {
-    Rect panel{12.0F, 72.0F, 240.0F, 224.0F};
+    Rect panel{12.0F, 72.0F, 240.0F, 248.0F};
     Rect eat_btn{22.0F, 220.0F, 66.0F, 24.0F};
     Rect sleep_btn{96.0F, 220.0F, 68.0F, 24.0F};
     Rect med_btn{172.0F, 220.0F, 70.0F, 24.0F};
-    Rect wake_btn{22.0F, 252.0F, 220.0F, 24.0F};
+    Rect style_btn{22.0F, 252.0F, 102.0F, 24.0F};
+    Rect wake_btn{132.0F, 252.0F, 110.0F, 24.0F};
 };
+
+ProfileLayout ComputeProfileLayout(int worker_count) noexcept {
+    ProfileLayout p;
+    const float top_y = 14.0F + static_cast<float>(std::max(1, worker_count)) * 56.0F;
+    const float dy = top_y - p.panel.y;
+    p.panel.y += dy;
+    p.eat_btn.y += dy;
+    p.sleep_btn.y += dy;
+    p.med_btn.y += dy;
+    p.style_btn.y += dy;
+    p.wake_btn.y += dy;
+    return p;
+}
+
+struct ContainerLayout {
+    Rect panel{};
+    Rect close_btn{};
+
+    Rect SlotRect(int idx) const noexcept {
+        const int col = idx % 4;
+        const int row = idx / 4;
+        return Rect{panel.x + 18.0F + static_cast<float>(col) * 48.0F,
+                    panel.y + 42.0F + static_cast<float>(row) * 48.0F,
+                    42.0F,
+                    42.0F};
+    }
+};
+
+ContainerLayout ComputeContainerLayout(int win_w, int win_h) noexcept {
+    ContainerLayout c;
+    const float pw = 224.0F;
+    const float ph = 258.0F;
+    c.panel = Rect{(static_cast<float>(win_w) - pw) * 0.5F,
+                   std::max(68.0F, (static_cast<float>(win_h) - ph) * 0.36F),
+                   pw,
+                   ph};
+    c.close_btn = Rect{c.panel.x + pw - 28.0F, c.panel.y + 8.0F, 20.0F, 20.0F};
+    return c;
+}
+
+Rect PortalRecruitBtnRect(int win_w, int win_h) noexcept {
+    const float pw = 320.0F;
+    const float ph = 290.0F;
+    const float px = (static_cast<float>(win_w) - pw) * 0.5F;
+    const float py = std::max(70.0F, (static_cast<float>(win_h) - ph) * 0.42F);
+    return Rect{px + 14.0F, py + ph - 66.0F, pw - 28.0F, 22.0F};
+}
+
+Rect PaintPrevBtnRect(int win_w, int win_h) noexcept {
+    return Rect{static_cast<float>(win_w) - 186.0F,
+                static_cast<float>(win_h) - 58.0F, 24.0F, 24.0F};
+}
+
+Rect PaintNextBtnRect(int win_w, int win_h) noexcept {
+    return Rect{static_cast<float>(win_w) - 36.0F,
+                static_cast<float>(win_h) - 58.0F, 24.0F, 24.0F};
+}
 
 struct StationLayout {
     Rect panel{};
@@ -563,6 +626,22 @@ bool Hud::IsStationOpen() const noexcept {
     return station_open_;
 }
 
+void Hud::OpenContainer(int x, int y, MidgroundType type) noexcept {
+    container_open_ = true;
+    container_x_ = x;
+    container_y_ = y;
+    container_type_ = type;
+    station_open_ = false;
+}
+
+void Hud::CloseContainer() noexcept {
+    container_open_ = false;
+}
+
+bool Hud::IsContainerOpen() const noexcept {
+    return container_open_;
+}
+
 bool Hud::CloseTopPanel() noexcept {
     if (has_moving_slot_) {
         has_moving_slot_ = false;
@@ -570,6 +649,10 @@ bool Hud::CloseTopPanel() noexcept {
     }
     if (help_open_) {
         help_open_ = false;
+        return true;
+    }
+    if (container_open_) {
+        container_open_ = false;
         return true;
     }
     if (station_open_) {
@@ -591,13 +674,24 @@ bool Hud::IsPointOverHud(float mouse_x,
                          float mouse_y,
                          int win_width,
                          int win_height,
-                         const Worker& worker) const noexcept {
-    if (PortraitRect().Contains(mouse_x, mouse_y) ||
-        HelpTopBtnRect(win_width).Contains(mouse_x, mouse_y) ||
+                         const Worker& worker,
+                         const WorkerManager* workers) const noexcept {
+    const int worker_count = (workers != nullptr) ? workers->Count() : 1;
+    for (int i = 0; i < worker_count; ++i) {
+        if (PortraitRectFor(i).Contains(mouse_x, mouse_y)) {
+            return true;
+        }
+    }
+    if (HelpTopBtnRect(win_width).Contains(mouse_x, mouse_y) ||
         QuickBagBtnRect(win_height).Contains(mouse_x, mouse_y) ||
         QuickProfileBtnRect(win_height).Contains(mouse_x, mouse_y) ||
         QuickHelpBtnRect(win_height).Contains(mouse_x, mouse_y) ||
         QuickFollowBtnRect(win_height).Contains(mouse_x, mouse_y)) {
+        return true;
+    }
+    if (worker.Items().ActiveItemId() == ItemId::kPaintBucket &&
+        (PaintPrevBtnRect(win_width, win_height).Contains(mouse_x, mouse_y) ||
+         PaintNextBtnRect(win_width, win_height).Contains(mouse_x, mouse_y))) {
         return true;
     }
     const Rect time_box{static_cast<float>(win_width) - 210.0F, 12.0F, 198.0F, 44.0F};
@@ -617,10 +711,13 @@ bool Hud::IsPointOverHud(float mouse_x,
             }
         }
     }
-    if (profile_open_ && ProfileLayout{}.panel.Contains(mouse_x, mouse_y)) {
+    if (profile_open_ && ComputeProfileLayout(worker_count).panel.Contains(mouse_x, mouse_y)) {
         return true;
     }
     if (station_open_ && ComputeStationLayout(win_width, win_height).panel.Contains(mouse_x, mouse_y)) {
+        return true;
+    }
+    if (container_open_ && ComputeContainerLayout(win_width, win_height).panel.Contains(mouse_x, mouse_y)) {
         return true;
     }
     if (inventory_open_ && ComputeInventoryLayout(win_width, win_height).panel.Contains(mouse_x, mouse_y)) {
@@ -638,9 +735,21 @@ bool Hud::HandleClick(float mouse_x,
                       int win_height,
                       const World& world,
                       Worker& worker,
-                      bool* out_toggle_follow) {
-    if (PortraitRect().Contains(mouse_x, mouse_y) ||
-        QuickProfileBtnRect(win_height).Contains(mouse_x, mouse_y)) {
+                      bool* out_toggle_follow,
+                      WorkerManager* workers,
+                      StorageManager* storage) {
+    const int worker_count = (workers != nullptr) ? workers->Count() : 1;
+    for (int i = 0; i < worker_count; ++i) {
+        if (PortraitRectFor(i).Contains(mouse_x, mouse_y)) {
+            if (workers != nullptr && i != workers->ActiveIndex()) {
+                workers->SelectWorker(i);
+            } else {
+                ToggleProfile();
+            }
+            return true;
+        }
+    }
+    if (QuickProfileBtnRect(win_height).Contains(mouse_x, mouse_y)) {
         ToggleProfile();
         return true;
     }
@@ -719,8 +828,57 @@ bool Hud::HandleClick(float mouse_x,
         }
     }
 
+    if (worker.Items().ActiveItemId() == ItemId::kPaintBucket) {
+        if (PaintPrevBtnRect(win_width, win_height).Contains(mouse_x, mouse_y)) {
+            worker.CyclePaintColor(-1);
+            return true;
+        }
+        if (PaintNextBtnRect(win_width, win_height).Contains(mouse_x, mouse_y)) {
+            worker.CyclePaintColor(1);
+            return true;
+        }
+    }
+
+    if (container_open_) {
+        const Tile cur = world.GetTile(container_x_, container_y_);
+        if (cur.midground != container_type_ || storage == nullptr) {
+            container_open_ = false;
+            return false;
+        }
+        const ContainerLayout cl = ComputeContainerLayout(win_width, win_height);
+        if (cl.close_btn.Contains(mouse_x, mouse_y)) {
+            CloseContainer();
+            return true;
+        }
+        const int actor_id = (workers != nullptr) ? (workers->ActiveIndex() + 1) : 1;
+        ContainerInventory* ci =
+            storage->OpenContainer(world, container_x_, container_y_, actor_id);
+        if (ci != nullptr) {
+            for (int idx = 0; idx < kContainerSlotCount; ++idx) {
+                if (cl.SlotRect(idx).Contains(mouse_x, mouse_y)) {
+                    const ItemStack cs = ci->Slot(idx);
+                    if (!cs.Empty()) {
+                        if (worker.Items().AddItem(cs.id, cs.count)) {
+                            ci->SetSlot(idx, ItemId::kNone, 0);
+                        }
+                    } else {
+                        const ItemStack held = worker.Items().ActiveStack();
+                        if (!held.Empty() && held.id != ItemId::kBasket) {
+                            ci->SetSlot(idx, held.id, held.count);
+                            worker.Items().ConsumeActiveItem(held.count);
+                        }
+                    }
+                    return true;
+                }
+            }
+        }
+        if (cl.panel.Contains(mouse_x, mouse_y)) {
+            return true;
+        }
+    }
+
     if (profile_open_) {
-        const ProfileLayout p;
+        const ProfileLayout p = ComputeProfileLayout(worker_count);
         if (p.eat_btn.Contains(mouse_x, mouse_y)) {
             worker.EatFirstAvailableFood();
             return true;
@@ -731,6 +889,10 @@ bool Hud::HandleClick(float mouse_x,
         }
         if (p.med_btn.Contains(mouse_x, mouse_y)) {
             worker.StartMeditate();
+            return true;
+        }
+        if (p.style_btn.Contains(mouse_x, mouse_y)) {
+            worker.CycleAppearance();
             return true;
         }
         if (worker.IsRestingOrMeditating() &&
@@ -755,6 +917,11 @@ bool Hud::HandleClick(float mouse_x,
             CloseStation();
             return true;
         }
+        if (station_type_ == MidgroundType::kPortal && workers != nullptr &&
+            PortalRecruitBtnRect(win_width, win_height).Contains(mouse_x, mouse_y)) {
+            workers->RecruitAtPortal(world, SpawnLocation{station_x_, station_y_});
+            return true;
+        }
         if (s.minus_btn.Contains(mouse_x, mouse_y)) {
             craft_quantity_ = std::max(1, craft_quantity_ - 1);
             return true;
@@ -767,7 +934,7 @@ bool Hud::HandleClick(float mouse_x,
         const int level = world.GetStationLevel(station_x_, station_y_);
         const std::vector<Recipe> recipes =
             GetRecipesForStation(station_type_, level);
-        const int visible_rows = std::min(6, static_cast<int>(recipes.size()));
+        const int visible_rows = std::min(5, static_cast<int>(recipes.size()));
         for (int r = 0; r < visible_rows; ++r) {
             if (StationRecipeRowRect(s, r).Contains(mouse_x, mouse_y)) {
                 selected_recipe_index_ = r;
@@ -796,13 +963,28 @@ bool Hud::HandleRightClick(float mouse_x,
                            float mouse_y,
                            int win_width,
                            int win_height,
-                           Worker& worker) {
+                           Worker& worker,
+                           const World* world,
+                           StorageManager* storage) {
     if (has_moving_slot_) {
         has_moving_slot_ = false;
         return true;
     }
     SlotRef hovered{};
     if (FindHoveredSlot(mouse_x, mouse_y, win_width, win_height, inventory_open_, worker, hovered)) {
+        if (container_open_ && world != nullptr && storage != nullptr &&
+            hovered.kind != SlotRef::Kind::kWearable) {
+            const ItemStack st = worker.Items().GetSlotStack(hovered);
+            if (!st.Empty() && st.id != ItemId::kBasket) {
+                if (ContainerInventory* ci =
+                        storage->OpenContainer(*world, container_x_, container_y_)) {
+                    if (ci->AddItem(st.id, st.count)) {
+                        worker.Items().ConsumeFromSlot(hovered, st.count);
+                        return true;
+                    }
+                }
+            }
+        }
         worker.QuickUseSlot(hovered);
         return true;
     }
@@ -821,24 +1003,45 @@ std::vector<BlockVertex> Hud::BuildVertices(int win_width,
 
     const SurvivalStats& stats = worker.Survival();
 
-    // 1. Top-left Blockhead Portrait + HP / Happiness / Energy / Air bars.
-    const Rect portrait = PortraitRect();
-    AppendPanel(out, portrait, ColorRgba{0.08F, 0.11F, 0.18F, 0.88F},
-                ColorRgba{0.34F, 0.44F, 0.60F, 1.0F});
-    // Miniature Blockhead face icon.
-    AppendRect(out, Rect{20.0F, 22.0F, 28.0F, 28.0F}, ColorRgba{0.92F, 0.75F, 0.58F, 1.0F});
-    AppendRect(out, Rect{20.0F, 19.0F, 28.0F, 7.0F}, ColorRgba{0.27F, 0.18F, 0.12F, 1.0F});
-    AppendRect(out, Rect{38.0F, 30.0F, 4.0F, 4.0F}, ColorRgba{0.10F, 0.10F, 0.12F, 1.0F});
+    // 1. Top-left Blockhead Portraits (1..5) + HP / Happiness / Energy / Air bars.
+    const int worker_count = (ctx.workers != nullptr) ? ctx.workers->Count() : 1;
+    const int active_idx = (ctx.workers != nullptr) ? ctx.workers->ActiveIndex() : 0;
+    for (int i = 0; i < worker_count; ++i) {
+        const Worker& pw = (ctx.workers != nullptr) ? ctx.workers->At(i) : worker;
+        const SurvivalStats& pstats = pw.Survival();
+        const WorkerAppearance& app = pw.Appearance();
+        const Rect portrait = PortraitRectFor(i);
+        const bool is_act = (i == active_idx);
+        AppendPanel(out, portrait,
+                    is_act ? ColorRgba{0.10F, 0.14F, 0.24F, 0.92F}
+                           : ColorRgba{0.07F, 0.09F, 0.15F, 0.82F},
+                    is_act ? ColorRgba{0.98F, 0.84F, 0.26F, 1.0F}
+                           : ColorRgba{0.34F, 0.44F, 0.60F, 1.0F},
+                    is_act ? 2.5F : 1.5F);
+        AppendRect(out, Rect{portrait.x + 8.0F, portrait.y + 10.0F, 28.0F, 28.0F},
+                   ColorRgba{app.skin[0], app.skin[1], app.skin[2], 1.0F});
+        AppendRect(out, Rect{portrait.x + 8.0F, portrait.y + 7.0F, 28.0F, 7.0F},
+                   ColorRgba{app.hair[0], app.hair[1], app.hair[2], 1.0F});
+        AppendRect(out, Rect{portrait.x + 26.0F, portrait.y + 18.0F, 4.0F, 4.0F},
+                   ColorRgba{0.10F, 0.10F, 0.12F, 1.0F});
 
-    AppendText(out, 56.0F, 17.0F, 1.4F, "BLOCKHEAD", ColorRgba{0.96F, 0.98F, 1.0F, 1.0F});
-    AppendProgressBar(out, Rect{56.0F, 29.0F, 98.0F, 8.0F}, stats.health,
-                      ColorRgba{0.88F, 0.22F, 0.20F, 1.0F});
-    AppendProgressBar(out, Rect{56.0F, 40.0F, 98.0F, 8.0F}, stats.happiness,
-                      ColorRgba{0.24F, 0.82F, 0.34F, 1.0F});
+        AppendText(out, portrait.x + 44.0F, portrait.y + 5.0F, 1.3F, app.name.c_str(),
+                   is_act ? ColorRgba{0.98F, 0.96F, 0.80F, 1.0F}
+                          : ColorRgba{0.82F, 0.86F, 0.94F, 1.0F});
+        AppendProgressBar(out, Rect{portrait.x + 44.0F, portrait.y + 17.0F, 98.0F, 8.0F},
+                          pstats.health, ColorRgba{0.88F, 0.22F, 0.20F, 1.0F});
+        AppendProgressBar(out, Rect{portrait.x + 44.0F, portrait.y + 28.0F, 98.0F, 8.0F},
+                          pstats.happiness, ColorRgba{0.24F, 0.82F, 0.34F, 1.0F});
+        const ColorRgba pe_col =
+            (pstats.golden_energy > 1.0F) ? ColorRgba{0.98F, 0.84F, 0.22F, 1.0F}
+                                          : ColorRgba{0.26F, 0.76F, 0.96F, 1.0F};
+        AppendProgressBar(out, Rect{portrait.x + 44.0F, portrait.y + 39.0F, 98.0F, 6.0F},
+                          pstats.energy, pe_col);
+    }
+
     const ColorRgba energy_col =
         (stats.golden_energy > 1.0F) ? ColorRgba{0.98F, 0.84F, 0.22F, 1.0F}
                                      : ColorRgba{0.26F, 0.76F, 0.96F, 1.0F};
-    AppendProgressBar(out, Rect{56.0F, 51.0F, 98.0F, 6.0F}, stats.energy, energy_col);
 
     if (stats.air < 99.5F) {
         AppendText(out, 176.0F, 18.0F, 1.3F, "AIR", ColorRgba{0.62F, 0.90F, 1.0F, 1.0F});
@@ -886,9 +1089,9 @@ std::vector<BlockVertex> Hud::BuildVertices(int win_width,
                    ColorRgba{0.98F, 0.86F, 0.30F, 1.0F});
     }
 
-    // 2. Profile Panel (5 core stats + Meditate/Sleep/Eat buttons).
+    // 2. Profile Panel (5 core stats + Meditate/Sleep/Eat/Style buttons).
     if (profile_open_) {
-        const ProfileLayout p;
+        const ProfileLayout p = ComputeProfileLayout(worker_count);
         AppendPanel(out, p.panel, ColorRgba{0.08F, 0.10F, 0.16F, 0.94F},
                     ColorRgba{0.40F, 0.52F, 0.72F, 1.0F});
         AppendText(out, p.panel.x + 10.0F, p.panel.y + 10.0F, 1.45F,
@@ -928,10 +1131,15 @@ std::vector<BlockVertex> Hud::BuildVertices(int win_width,
         AppendText(out, p.med_btn.x + 6.0F, p.med_btn.y + 7.0F, 1.25F, "MEDITATE",
                    ColorRgba{1.0F, 1.0F, 1.0F, 1.0F});
 
+        AppendPanel(out, p.style_btn, ColorRgba{0.22F, 0.26F, 0.36F, 0.95F},
+                    ColorRgba{0.56F, 0.70F, 0.90F, 1.0F});
+        AppendText(out, p.style_btn.x + 16.0F, p.style_btn.y + 7.0F, 1.25F, "STYLE",
+                   ColorRgba{1.0F, 1.0F, 1.0F, 1.0F});
+
         if (worker.IsRestingOrMeditating()) {
             AppendPanel(out, p.wake_btn, ColorRgba{0.48F, 0.28F, 0.14F, 0.95F},
                         ColorRgba{0.96F, 0.72F, 0.32F, 1.0F});
-            AppendText(out, p.wake_btn.x + 76.0F, p.wake_btn.y + 7.0F, 1.4F, "WAKE UP",
+            AppendText(out, p.wake_btn.x + 16.0F, p.wake_btn.y + 7.0F, 1.25F, "WAKE UP",
                        ColorRgba{1.0F, 1.0F, 1.0F, 1.0F});
         }
     }
@@ -957,7 +1165,7 @@ std::vector<BlockVertex> Hud::BuildVertices(int win_width,
         AppendText(out, s.close_btn.x + 6.0F, s.close_btn.y + 5.0F, 1.4F, "X",
                    ColorRgba{1.0F, 1.0F, 1.0F, 1.0F});
 
-        const int visible_rows = std::min(6, static_cast<int>(recipes.size()));
+        const int visible_rows = std::min(5, static_cast<int>(recipes.size()));
         const int clamped_sel =
             recipes.empty()
                 ? 0
@@ -967,7 +1175,12 @@ std::vector<BlockVertex> Hud::BuildVertices(int win_width,
             const Recipe& rec = recipes[static_cast<std::size_t>(r)];
             const bool sel = (r == clamped_sel);
             const int qty = rec.is_upgrade ? 1 : craft_quantity_;
-            const bool craftable = CanCraftRecipe(worker.Items(), rec, qty);
+            const bool has_pwr =
+                !rec.requires_power ||
+                (ctx.power != nullptr &&
+                 ctx.power->IsTilePowered(world, station_x_, station_y_));
+            const bool craftable =
+                has_pwr && CanCraftRecipe(worker.Items(), rec, qty);
             const Rect row_rect = StationRecipeRowRect(s, r);
             AppendPanel(out, row_rect,
                         sel ? ColorRgba{0.18F, 0.26F, 0.38F, 0.95F}
@@ -979,10 +1192,13 @@ std::vector<BlockVertex> Hud::BuildVertices(int win_width,
             const ColorRgba name_col =
                 craftable ? ColorRgba{0.68F, 0.98F, 0.68F, 1.0F}
                           : ColorRgba{0.62F, 0.66F, 0.74F, 1.0F};
-            AppendText(out, row_rect.x + 8.0F, row_rect.y + 5.0F, 1.25F, rec.name,
+            AppendText(out, row_rect.x + 8.0F, row_rect.y + 5.0F, 1.20F, rec.name,
                        name_col);
 
             std::string req;
+            if (rec.requires_power) {
+                req += has_pwr ? "[PWR] " : "[NO PWR] ";
+            }
             for (int i = 0; i < rec.ingredient_count; ++i) {
                 const Ingredient& ing = rec.ingredients[static_cast<std::size_t>(i)];
                 char buf[24];
@@ -990,8 +1206,32 @@ std::vector<BlockVertex> Hud::BuildVertices(int win_width,
                               GetItemInfo(ing.id).short_name);
                 req += buf;
             }
-            AppendText(out, row_rect.x + 150.0F, row_rect.y + 7.0F, 1.15F,
+            AppendText(out, row_rect.x + 150.0F, row_rect.y + 7.0F, 1.10F,
                        req.c_str(), ColorRgba{0.82F, 0.86F, 0.94F, 1.0F});
+        }
+
+        if (station_type_ == MidgroundType::kPortal && ctx.workers != nullptr) {
+            const Rect rbtn = PortalRecruitBtnRect(win_width, win_height);
+            int tc_cost = 0;
+            ItemId fruit = ItemId::kNone;
+            char rec_buf[48];
+            if (ctx.workers->RecruitCostForNext(tc_cost, fruit)) {
+                const bool can_rec = ctx.workers->CanRecruitNext();
+                std::snprintf(rec_buf, sizeof(rec_buf), "RECRUIT BLOCKHEAD (%dTC + %s)",
+                              tc_cost, GetItemInfo(fruit).short_name);
+                AppendPanel(out, rbtn,
+                            can_rec ? ColorRgba{0.18F, 0.36F, 0.56F, 0.95F}
+                                    : ColorRgba{0.18F, 0.20F, 0.24F, 0.90F},
+                            can_rec ? ColorRgba{0.46F, 0.80F, 1.00F, 1.0F}
+                                    : ColorRgba{0.34F, 0.38F, 0.44F, 1.0F});
+                AppendText(out, rbtn.x + 14.0F, rbtn.y + 6.0F, 1.15F, rec_buf,
+                           ColorRgba{1.0F, 1.0F, 1.0F, 1.0F});
+            } else {
+                AppendPanel(out, rbtn, ColorRgba{0.18F, 0.20F, 0.24F, 0.90F},
+                            ColorRgba{0.34F, 0.38F, 0.44F, 1.0F});
+                AppendText(out, rbtn.x + 68.0F, rbtn.y + 6.0F, 1.15F, "MAX 5 BLOCKHEADS",
+                           ColorRgba{0.86F, 0.88F, 0.94F, 1.0F});
+            }
         }
 
         AppendPanel(out, s.minus_btn, ColorRgba{0.16F, 0.20F, 0.30F, 0.95F},
@@ -1028,6 +1268,30 @@ std::vector<BlockVertex> Hud::BuildVertices(int win_width,
     SlotRef hovered_slot{};
     const bool has_hovered_slot = FindHoveredSlot(
         ctx.mouse_x, ctx.mouse_y, win_width, win_height, inventory_open_, worker, hovered_slot);
+
+    // 3a. 16-Slot Container Storage Modal.
+    if (container_open_ && ctx.storage != nullptr) {
+        const ContainerLayout cl = ComputeContainerLayout(win_width, win_height);
+        AppendPanel(out, cl.panel, ColorRgba{0.08F, 0.10F, 0.16F, 0.95F},
+                    ColorRgba{0.46F, 0.60F, 0.82F, 1.0F});
+        AppendText(out, cl.panel.x + 14.0F, cl.panel.y + 12.0F, 1.35F,
+                   MidgroundName(container_type_), ColorRgba{0.98F, 0.92F, 0.62F, 1.0F});
+        AppendPanel(out, cl.close_btn, ColorRgba{0.46F, 0.16F, 0.16F, 0.95F},
+                    ColorRgba{0.92F, 0.38F, 0.38F, 1.0F});
+        AppendText(out, cl.close_btn.x + 6.0F, cl.close_btn.y + 5.0F, 1.4F, "X",
+                   ColorRgba{1.0F, 1.0F, 1.0F, 1.0F});
+        const ContainerInventory* ci =
+            ctx.storage->PeekContainer(world, container_x_, container_y_);
+        for (int idx = 0; idx < kContainerSlotCount; ++idx) {
+            const Rect r = cl.SlotRect(idx);
+            const ItemStack st = (ci != nullptr) ? ci->Slot(idx) : ItemStack{};
+            const bool hov = r.Contains(ctx.mouse_x, ctx.mouse_y);
+            DrawItemSlot(out, r, st, false, -1, hov, false);
+        }
+        AppendText(out, cl.panel.x + 14.0F, cl.panel.y + cl.panel.h - 20.0F, 1.0F,
+                   "LMB: TAKE/PUT   RMB HOTBAR: STORE",
+                   ColorRgba{0.76F, 0.86F, 0.96F, 1.0F});
+    }
 
     // 3b. Inventory, Baskets & Equipment Modal (I / Tab / BAG button).
     if (inventory_open_) {
@@ -1207,6 +1471,30 @@ std::vector<BlockVertex> Hud::BuildVertices(int win_width,
                          worker.Items().Slot(active_p).basket_slots[static_cast<std::size_t>(s)],
                          active_s == s, -1, hov, mov);
         }
+    }
+
+    // Paint Color Selector bar when Paint Bucket is held.
+    if (worker.Items().ActiveItemId() == ItemId::kPaintBucket) {
+        const Rect pprev = PaintPrevBtnRect(win_width, win_height);
+        const Rect pnext = PaintNextBtnRect(win_width, win_height);
+        const Rect pbox{pprev.x + 26.0F, pprev.y, pnext.x - pprev.x - 28.0F, 24.0F};
+        const std::uint8_t pid = worker.SelectedPaintColor();
+        const PaintRgb pc = PaintColorRgb(pid);
+        AppendPanel(out, pprev, ColorRgba{0.14F, 0.18F, 0.26F, 0.92F},
+                    ColorRgba{0.44F, 0.56F, 0.74F, 1.0F}, 1.5F);
+        AppendText(out, pprev.x + 8.0F, pprev.y + 7.0F, 1.3F, "<", ColorRgba{1, 1, 1, 1});
+        AppendPanel(out, pbox, ColorRgba{0.08F, 0.11F, 0.18F, 0.90F},
+                    ColorRgba{0.44F, 0.56F, 0.74F, 1.0F}, 1.5F);
+        AppendRect(out, Rect{pbox.x + 5.0F, pbox.y + 4.0F, 16.0F, 16.0F},
+                   ColorRgba{pc.r, pc.g, pc.b, 1.0F});
+        char pbuf[24];
+        std::snprintf(pbuf, sizeof(pbuf), "#%d (%d)", static_cast<int>(pid),
+                      worker.PaintBucketUses());
+        AppendText(out, pbox.x + 25.0F, pbox.y + 7.0F, 1.1F, pbuf,
+                   ColorRgba{0.96F, 0.98F, 1.0F, 1.0F});
+        AppendPanel(out, pnext, ColorRgba{0.14F, 0.18F, 0.26F, 0.92F},
+                    ColorRgba{0.44F, 0.56F, 0.74F, 1.0F}, 1.5F);
+        AppendText(out, pnext.x + 8.0F, pnext.y + 7.0F, 1.3F, ">", ColorRgba{1, 1, 1, 1});
     }
 
     // Contextual Hover Tooltip or Active Held Item Strip above hotbar.

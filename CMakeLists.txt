@@ -44,13 +44,17 @@ add_library(blockheads_sim STATIC
     src/chunk_mesh.cpp
     src/climate.cpp
     src/crafting.cpp
+    src/electricity.cpp
     src/fluids.cpp
     src/inventory.cpp
     src/lighting.cpp
+    src/paint.cpp
     src/pathfinder.cpp
+    src/storage.cpp
     src/survival.cpp
     src/texture_atlas.cpp
     src/worker.cpp
+    src/worker_manager.cpp
     src/world.cpp
     src/world_clock.cpp
     src/world_generator.cpp
@@ -125,4 +129,10 @@ if(BUILD_TESTING)
     )
     target_link_libraries(blockheads_phase5_tests PRIVATE blockheads_sim)
     add_test(NAME blockheads_phase5_tests COMMAND blockheads_phase5_tests)
+
+    add_executable(blockheads_phase6_tests
+        tests/phase6_tests.cpp
+    )
+    target_link_libraries(blockheads_phase6_tests PRIVATE blockheads_sim)
+    add_test(NAME blockheads_phase6_tests COMMAND blockheads_phase6_tests)
 endif()

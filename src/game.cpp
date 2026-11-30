@@ -23,9 +23,8 @@ int Game::Run() {
     world_.Initialize();
 
     const SpawnLocation spawn = world_.FindDrySpawn();
-    const SpawnLocation portal = world_.PlaceSpawnPortal(spawn);
-    worker_.SpawnAt(world_, spawn.x, spawn.y);
-    worker_.SetPortalLocation(portal);
+    portal_ = world_.PlaceSpawnPortal(spawn);
+    workers_.SpawnInitial(world_, spawn, portal_);
     world_.RevealAround(spawn.x, spawn.y, kExplorationRevealRadius);
     last_reveal_x_ = spawn.x;
     last_reveal_y_ = spawn.y;
@@ -49,6 +48,8 @@ int Game::Run() {
         const float dt = std::clamp(static_cast<float>(now - last_time), 0.0F, 0.1F);
         last_time = now;
 
+        Worker& active_worker = workers_.ActiveWorker();
+
         float cur_px = -1.0F;
         float cur_py = -1.0F;
         int cur_win_w = 0;
@@ -57,7 +58,8 @@ int Game::Run() {
             input_.CursorWindowPos(cur_px, cur_py, cur_win_w, cur_win_h);
         const bool cursor_over_hud =
             has_cursor &&
-            hud_.IsPointOverHud(cur_px, cur_py, cur_win_w, cur_win_h, worker_);
+            hud_.IsPointOverHud(cur_px, cur_py, cur_win_w, cur_win_h,
+                                active_worker, &workers_);
 
         input_.Update(camera_, dt, cursor_over_hud);
         if (input_.DidManualPan()) {
@@ -76,28 +78,37 @@ int Game::Run() {
 
         int hotbar_slot = 0;
         if (input_.ConsumeHotbarSlot(hotbar_slot)) {
-            worker_.Items().SelectPrimary(hotbar_slot);
+            active_worker.Items().SelectPrimary(hotbar_slot);
         }
         if (input_.ConsumeBasketSubCycle()) {
-            const int active_p = worker_.Items().ActivePrimary();
-            if (worker_.Items().Slot(active_p).item.id == ItemId::kBasket) {
-                int next_sub = worker_.Items().ActiveSubSlot() + 1;
+            const int active_p = active_worker.Items().ActivePrimary();
+            if (active_worker.Items().Slot(active_p).item.id == ItemId::kBasket) {
+                int next_sub = active_worker.Items().ActiveSubSlot() + 1;
                 if (next_sub >= kBasketSubSlotCount) {
-                    worker_.Items().SelectPrimary(active_p);
+                    active_worker.Items().SelectPrimary(active_p);
                 } else {
-                    worker_.Items().SelectBasketSubSlot(active_p, next_sub);
+                    active_worker.Items().SelectBasketSubSlot(active_p, next_sub);
                 }
             } else {
                 for (int i = 0; i < kPrimarySlotCount; ++i) {
-                    if (worker_.Items().Slot(i).item.id == ItemId::kBasket) {
-                        worker_.Items().SelectBasketSubSlot(i, 0);
+                    if (active_worker.Items().Slot(i).item.id == ItemId::kBasket) {
+                        active_worker.Items().SelectBasketSubSlot(i, 0);
                         break;
                     }
                 }
             }
         }
+        const int paint_delta = input_.ConsumePaintCycleDelta();
+        if (paint_delta != 0) {
+            active_worker.CyclePaintColor(paint_delta);
+        }
+        if (input_.ConsumeNextWorkerRequest() && workers_.Count() > 1) {
+            workers_.SelectWorker((workers_.ActiveIndex() + 1) % workers_.Count());
+            follow_worker_ = true;
+            CenterCameraOnWorker();
+        }
         if (input_.ConsumeClearQueue()) {
-            worker_.ClearQueue();
+            active_worker.ClearQueue();
         }
         if (input_.ConsumeFollowToggle()) {
             follow_worker_ = !follow_worker_;
@@ -115,16 +126,16 @@ int Game::Run() {
             hud_.ToggleHelp();
         }
         if (input_.ConsumeEatRequest()) {
-            worker_.EatFirstAvailableFood();
+            active_worker.EatFirstAvailableFood();
         }
         if (input_.ConsumeMeditateRequest()) {
-            worker_.StartMeditate();
+            active_worker.StartMeditate();
         }
         if (input_.ConsumeSleepToggle()) {
-            if (worker_.IsRestingOrMeditating()) {
-                worker_.WakeUp();
+            if (active_worker.IsRestingOrMeditating()) {
+                active_worker.WakeUp();
             } else {
-                worker_.StartSleepOnFloor();
+                active_worker.StartSleepOnFloor();
             }
         }
         if (input_.ConsumeRecenterRequest()) {
@@ -133,7 +144,8 @@ int Game::Run() {
             CenterCameraOnWorker();
         }
 
-        const float time_scale = worker_.IsRestingOrMeditating()
+        const bool all_resting = workers_.AllRestingOrMeditating();
+        const float time_scale = all_resting
                                      ? 20.0F
                                      : (input_.IsTimeFastForwardHeld() ? 120.0F
                                                                        : 1.0F);
@@ -158,11 +170,13 @@ int Game::Run() {
         bool toggle_follow_from_hud = false;
         const bool hud_consumed =
             has_click &&
-            hud_.HandleClick(click_px, click_py, win_w, win_h, world_, worker_,
-                             &toggle_follow_from_hud);
+            hud_.HandleClick(click_px, click_py, win_w, win_h, world_,
+                             workers_.ActiveWorker(), &toggle_follow_from_hud,
+                             &workers_, &storage_);
         if (toggle_follow_from_hud) {
             follow_worker_ = !follow_worker_;
         }
+        Worker& cur_worker = workers_.ActiveWorker();
 
         float rclick_px = 0.0F;
         float rclick_py = 0.0F;
@@ -174,7 +188,8 @@ int Game::Run() {
             rclick_px, rclick_py, rclick_ndc_x, rclick_ndc_y, rwin_w, rwin_h);
         const bool hud_rconsumed =
             has_rclick &&
-            hud_.HandleRightClick(rclick_px, rclick_py, rwin_w, rwin_h, worker_);
+            hud_.HandleRightClick(rclick_px, rclick_py, rwin_w, rwin_h,
+                                  cur_worker, &world_, &storage_);
 
         RenderOverlayState overlay;
         HudContextState hud_ctx;
@@ -182,6 +197,9 @@ int Game::Run() {
         hud_ctx.mouse_y = cur_py;
         hud_ctx.follow_worker = follow_worker_;
         hud_ctx.map_view = camera_.IsMapView();
+        hud_ctx.workers = &workers_;
+        hud_ctx.storage = &storage_;
+        hud_ctx.power = &power_;
 
         if (!camera_.IsMapView()) {
             float ndc_x = 0.0F;
@@ -195,7 +213,7 @@ int Game::Run() {
                     const bool backwall_exposed = world_.CanMineBackwall(
                         overlay.hovered_tile.wrapped_x, overlay.hovered_tile.y);
                     overlay.hover_match = EvaluateToolMatch(
-                        worker_.Items().ActiveItemId(),
+                        cur_worker.Items().ActiveItemId(),
                         target,
                         overlay.hovered_tile.hit_foreground,
                         backwall_exposed);
@@ -212,6 +230,10 @@ int Game::Run() {
                                                                  overlay.hovered_tile.y));
                             hud_ctx.world_hover_hint =
                                 "LMB/RMB: OPEN CRAFTING  |  MINE WITH TOOL";
+                        } else if (IsStorageContainer(target.midground)) {
+                            std::snprintf(tbuf, sizeof(tbuf), "%s",
+                                          MidgroundName(target.midground));
+                            hud_ctx.world_hover_hint = "LMB/RMB: OPEN STORAGE (16 SLOTS)";
                         } else if (IsBed(target.midground)) {
                             std::snprintf(tbuf, sizeof(tbuf), "%s",
                                           MidgroundName(target.midground));
@@ -219,7 +241,7 @@ int Game::Run() {
                         } else {
                             std::snprintf(tbuf, sizeof(tbuf), "%s",
                                           MidgroundName(target.midground));
-                            hud_ctx.world_hover_hint = "LMB: MINE/MOVE  |  RMB: CANCEL";
+                            hud_ctx.world_hover_hint = "LMB: MINE/MOVE  |  RMB: USE/CANCEL";
                         }
                         hud_ctx.world_hover_title = tbuf;
                     } else if (IsFluid(target.foreground)) {
@@ -243,7 +265,7 @@ int Game::Run() {
                                 ? "LMB: PLACE BLOCK OR MINE BACKWALL"
                                 : "LMB: PLACE BLOCK OR MOVE  |  NEEDS 2 OPEN SIDES";
                     } else {
-                        const ItemInfo& held = GetItemInfo(worker_.Items().ActiveItemId());
+                        const ItemInfo& held = GetItemInfo(cur_worker.Items().ActiveItemId());
                         hud_ctx.world_hover_title = "OPEN SKY";
                         hud_ctx.world_hover_hint =
                             (held.place_block != BlockType::kAir)
@@ -259,35 +281,39 @@ int Game::Run() {
                 if (click_pick.valid) {
                     const Tile clicked_tile =
                         world_.GetTile(click_pick.wrapped_x, click_pick.y);
-                    const ItemId active_item = worker_.Items().ActiveItemId();
+                    const ItemId active_item = cur_worker.Items().ActiveItemId();
                     const ItemInfo& active_info = GetItemInfo(active_item);
                     const bool holding_placeable =
                         (active_info.place_block != BlockType::kAir ||
                          active_info.place_midground != MidgroundType::kNone);
                     const bool is_mining_tool =
-                        (active_item == ItemId::kFlintPickaxe ||
-                         active_item == ItemId::kStonePickaxe ||
-                         active_item == ItemId::kBronzePickaxe ||
-                         active_item == ItemId::kFlintSpade ||
-                         active_item == ItemId::kStoneSpade ||
-                         active_item == ItemId::kTinSpade ||
-                         active_item == ItemId::kFlintMachete ||
-                         active_item == ItemId::kFlintAxe);
+                        IsPickaxeTool(active_item) ||
+                        active_item == ItemId::kFlintSpade ||
+                        active_item == ItemId::kStoneSpade ||
+                        active_item == ItemId::kTinSpade ||
+                        active_item == ItemId::kFlintMachete ||
+                        active_item == ItemId::kFlintAxe;
 
-                    if (worker_.ContainsWorldPoint(
+                    if (cur_worker.ContainsWorldPoint(
                             world_, click_pick.world_x, click_pick.world_y)) {
-                        worker_.ClearQueue();
+                        cur_worker.ClearQueue();
                     } else if (!IsSolidOpaque(clicked_tile.foreground) &&
                                IsInteractiveStation(clicked_tile.midground) &&
                                !holding_placeable && !is_mining_tool) {
                         hud_.OpenStation(click_pick.wrapped_x,
                                          click_pick.y,
                                          clicked_tile.midground);
+                    } else if (!IsSolidOpaque(clicked_tile.foreground) &&
+                               IsStorageContainer(clicked_tile.midground) &&
+                               !holding_placeable && !is_mining_tool) {
+                        hud_.OpenContainer(click_pick.wrapped_x,
+                                           click_pick.y,
+                                           clicked_tile.midground);
                     } else {
-                        worker_.QueueOrToggleTile(world_,
-                                                  click_pick.wrapped_x,
-                                                  click_pick.y,
-                                                  click_pick.hit_foreground);
+                        cur_worker.QueueOrToggleTile(world_,
+                                                     click_pick.wrapped_x,
+                                                     click_pick.y,
+                                                     click_pick.hit_foreground);
                     }
                 }
             } else if (has_rclick && !hud_rconsumed) {
@@ -296,29 +322,40 @@ int Game::Run() {
                 if (rpick.valid) {
                     const Tile clicked_tile =
                         world_.GetTile(rpick.wrapped_x, rpick.y);
-                    if (worker_.ContainsWorldPoint(
+                    if (cur_worker.ContainsWorldPoint(
                             world_, rpick.world_x, rpick.world_y)) {
                         hud_.ToggleProfile();
+                    } else if (!IsSolidOpaque(clicked_tile.foreground) &&
+                               clicked_tile.midground == MidgroundType::kSteamGenerator &&
+                               power_.AddGeneratorFuel(world_, rpick.wrapped_x, rpick.y,
+                                                       cur_worker.Items().ActiveItemId())) {
+                        cur_worker.Items().ConsumeActiveItem(1);
                     } else if (!IsSolidOpaque(clicked_tile.foreground) &&
                                IsInteractiveStation(clicked_tile.midground)) {
                         hud_.OpenStation(rpick.wrapped_x, rpick.y,
                                          clicked_tile.midground);
                     } else if (!IsSolidOpaque(clicked_tile.foreground) &&
+                               IsStorageContainer(clicked_tile.midground)) {
+                        hud_.OpenContainer(rpick.wrapped_x, rpick.y,
+                                           clicked_tile.midground);
+                    } else if (!IsSolidOpaque(clicked_tile.foreground) &&
                                IsBed(clicked_tile.midground)) {
-                        const RestMode mode =
-                            (clicked_tile.midground == MidgroundType::kSoftBed)
-                                ? RestMode::kSleepingSoftBed
-                                : RestMode::kSleepingWoodenBed;
-                        worker_.QueueSleepAt(world_, rpick.wrapped_x, rpick.y, mode);
+                        RestMode mode = RestMode::kSleepingWoodenBed;
+                        if (clicked_tile.midground == MidgroundType::kSoftBed) {
+                            mode = RestMode::kSleepingSoftBed;
+                        } else if (clicked_tile.midground == MidgroundType::kGoldenBed) {
+                            mode = RestMode::kSleepingGoldenBed;
+                        }
+                        cur_worker.QueueSleepAt(world_, rpick.wrapped_x, rpick.y, mode);
                     } else {
-                        const ItemInfo& held = GetItemInfo(worker_.Items().ActiveItemId());
+                        const ItemInfo& held = GetItemInfo(cur_worker.Items().ActiveItemId());
                         if (held.is_food) {
-                            worker_.EatFirstAvailableFood();
+                            cur_worker.EatFirstAvailableFood();
                         } else {
-                            worker_.QueueOrToggleTile(world_,
-                                                      rpick.wrapped_x,
-                                                      rpick.y,
-                                                      rpick.hit_foreground);
+                            cur_worker.QueueOrToggleTile(world_,
+                                                         rpick.wrapped_x,
+                                                         rpick.y,
+                                                         rpick.hit_foreground);
                         }
                     }
                 }
@@ -327,8 +364,6 @@ int Game::Run() {
 
         SkyState sky =
             clock_.EvaluateSky(camera_.CenterX(), world_.Width());
-        const bool is_night =
-            (sky.time_of_day < 0.25F || sky.time_of_day > 0.75F);
         const int cam_wx =
             world_.WrapX(static_cast<int>(std::round(camera_.CenterX())));
         const int cam_wy =
@@ -345,19 +380,9 @@ int Game::Run() {
             EvaluateWeather(world_, sky, cam_wx, surface_temp_c);
         sky.sky_light_tint *= WeatherLightMultiplier(weather);
 
-        const int worker_wx = world_.WrapX(worker_.TileX());
-        const int worker_wy =
-            std::clamp(worker_.TileY(), 0, std::max(0, world_.Height() - 1));
-        const float worker_temp_c =
-            ComputeTemperatureCelsius(world_, sky, worker_wx, worker_wy);
-
-        const float sim_dt =
-            dt * (worker_.IsRestingOrMeditating() ? 20.0F : 1.0F);
-        worker_.Update(world_,
-                       sim_dt,
-                       is_night,
-                       worker_temp_c,
-                       weather == WeatherType::kRain);
+        const float sim_dt = dt * (all_resting ? 20.0F : 1.0F);
+        power_.Step(world_, sky, weather, sim_dt, cam_wx, cam_wy, 48);
+        workers_.UpdateAll(world_, sim_dt, sky, weather, &power_);
 
         fluid_accumulator_ += dt * time_scale;
         int fluid_substeps = 0;
@@ -379,8 +404,9 @@ int Game::Run() {
             fluid_accumulator_ = 0.0F;
         }
 
-        const int cur_tx = world_.WrapX(worker_.TileX());
-        const int cur_ty = worker_.TileY();
+        const Worker& cur_ref = workers_.ActiveWorker();
+        const int cur_tx = world_.WrapX(cur_ref.TileX());
+        const int cur_ty = cur_ref.TileY();
         if (cur_tx != last_reveal_x_ || cur_ty != last_reveal_y_) {
             world_.RevealAround(cur_tx, cur_ty, kExplorationRevealRadius);
             last_reveal_x_ = cur_tx;
@@ -402,7 +428,7 @@ int Game::Run() {
         hud_ctx.weather = weather;
         renderer_.DrawFrame(world_,
                             camera_,
-                            worker_,
+                            cur_ref,
                             sky,
                             overlay,
                             hud_,
@@ -415,7 +441,8 @@ int Game::Run() {
 }
 
 void Game::CenterCameraOnWorker() noexcept {
-    camera_.SetCenter(worker_.PosX(), worker_.PosY() + 1.0F);
+    const Worker& cur = workers_.ActiveWorker();
+    camera_.SetCenter(cur.PosX(), cur.PosY() + 1.0F);
 }
 
 void Game::UpdateWindowTitle() noexcept {
@@ -423,17 +450,19 @@ void Game::UpdateWindowTitle() noexcept {
         static_cast<int>(clock_.TimeOfDay() * 24.0F * 60.0F) % (24 * 60);
     const int hours = total_minutes / 60;
     const int minutes = total_minutes % 60;
+    const Worker& cur = workers_.ActiveWorker();
     const ItemInfo& active_info =
-        GetItemInfo(worker_.Items().ActiveItemId());
+        GetItemInfo(cur.Items().ActiveItemId());
 
     std::ostringstream title;
-    title << "Blockheads | [" << (worker_.Items().ActivePrimary() + 1)
+    title << "Blockheads | " << cur.Appearance().name
+          << " [" << (cur.Items().ActivePrimary() + 1)
           << "] " << active_info.name
-          << " | " << StatusText(worker_.Survival())
+          << " | " << StatusText(cur.Survival())
           << " | Day " << clock_.DayNumber() << " "
           << std::setw(2) << std::setfill('0') << hours << ':'
           << std::setw(2) << std::setfill('0') << minutes
-          << " | Queue: " << worker_.Queue().size();
+          << " | Queue: " << cur.Queue().size();
     const std::string title_str = title.str();
     if (title_str != last_window_title_) {
         last_window_title_ = title_str;

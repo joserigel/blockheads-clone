@@ -82,6 +82,15 @@ void Input::Update(Camera& camera, float dt, bool block_scroll_zoom) noexcept {
     if (PollEdgeTrigger(window_, GLFW_KEY_Q, basket_cycle_key_was_down_)) {
         basket_cycle_requested_ = true;
     }
+    if (PollEdgeTrigger(window_, GLFW_KEY_LEFT_BRACKET, paint_prev_was_down_)) {
+        paint_cycle_delta_ -= 1;
+    }
+    if (PollEdgeTrigger(window_, GLFW_KEY_RIGHT_BRACKET, paint_next_was_down_)) {
+        paint_cycle_delta_ += 1;
+    }
+    if (PollEdgeTrigger(window_, GLFW_KEY_G, next_worker_was_down_)) {
+        next_worker_requested_ = true;
+    }
     if (PollEdgeTrigger(window_, GLFW_KEY_E, eat_key_was_down_)) {
         eat_requested_ = true;
     }
@@ -355,6 +364,18 @@ bool Input::ConsumeHelpToggle() noexcept {
 bool Input::ConsumeBasketSubCycle() noexcept {
     const bool r = basket_cycle_requested_;
     basket_cycle_requested_ = false;
+    return r;
+}
+
+int Input::ConsumePaintCycleDelta() noexcept {
+    const int d = paint_cycle_delta_;
+    paint_cycle_delta_ = 0;
+    return d;
+}
+
+bool Input::ConsumeNextWorkerRequest() noexcept {
+    const bool r = next_worker_requested_;
+    next_worker_requested_ = false;
     return r;
 }
 

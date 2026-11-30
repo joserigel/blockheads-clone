@@ -61,13 +61,13 @@ assets/                 # Textures/atlases, shaders, fonts, 3D models (Assimp), 
 * **Climate & Weather:** 4-season cycle (`Spring`/`Summer`/`Autumn`/`Winter`), latitude/altitude/depth/fixture temperatures, Clear/Overcast/Rain/Snow weather with precipitation particles, and freezing/overheating effects.
 * **Fluid Physics:** Volume-conserving finite water flow (`0..8` levels) with sloped partial-water rendering, fragile light dislodging (vs. waterproof Steel Lanterns), Water + Magma → **Basalt** (and partial boiling), and water ↔ **Ice** freezing/melting.
 
-### Phase 6 — Multi-Blockhead, Industrial Tier, Transport & Paint *(Next)*
-* **Multi-Worker (Up to 5):** Portal recruitment (50/100/150/200 TC + fruit), appearance customization, switching/following, and Tin Foil Hat autonomous AI.
-* **Full Crafting & Electricity:** Portal upgrades (Amethyst → Diamond), Workbench Lv 3–4, Tailor/Dye/Builder/Metalwork/Armor/Train Yard/Refinery/Electric Sluice/Egg Extractor, **Steam Generator**, **Solar Panel**, **Flywheel**, and **Copper Wire** power network.
-* **Traversal & Storage:** Ladders, stairs, doors/trapdoors, **Electric Elevators**, Boats, **Rail Handcars**, **Steam Locomotives**, **Jetpacks**, Safes, Display Cabinets, Feeder Chests, Portal Chests, and Ownership Signs.
-* **Painting:** Pigment pressing and **148-color** Paint Buckets (128 uses) + Paint Stripper.
+### Phase 6 — Multi-Blockhead, Industrial Tier, Transport & Paint *(Done)*
+* **Multi-Worker (Up to 5):** `WorkerManager` Portal recruitment (50/100/150/200 TC + fruit), appearance customization (`STYLE`), portrait switching/`G`, universal 20× sleep fast-forward across all Blockheads, and **Tin Foil Hat** autonomous AI.
+* **Full Crafting & Electricity:** Portal upgrades Lv 1–6 (Amethyst → Diamond + Gem Pickaxe `2×..6×` yield multipliers), Workbench Lv 3–4, Tailor/Dye/Mixing/Press/Builders/Metalwork/Armor/Train Yard/Refinery/Electric Sluice/Egg Extractor, **Steam Generator**, **Solar Panel**, **Flywheel**, and **Copper Wire** 40-block power grid.
+* **Traversal & Storage:** Ladders (fluid-dislodgeable), stairs, doors/trapdoors, **Electric Elevators**, Wooden Boats, **Rail Handcars**, **Steam Locomotives**, **Jetpacks**, Safes (ownership + content retention), Display Cabinets, Feeder Chests, synced **Portal Chests**, Golden Beds (`25×`), and 31×31 **Ownership Signs**.
+* **Painting:** Pigment pressing/mixing and **148-color** Paint Buckets (128 uses) + Paint Stripper on foreground blocks, backwalls, and light-transmitting glass.
 
-### Phase 7 — Ecosystem, Economy, Modes, Audio & Persistence
+### Phase 7 — Ecosystem, Economy, Modes, Audio & Persistence *(Next)*
 * **Flora:** All 9 trees (genetics, 4-day fruiting, climate/soil/compost rules), ground/aquatic crops (Chilli, Kelp, Vines, etc.), and **Tulip** bulb cloning vs. seed cross-pollination.
 * **Fauna:** All 9 creatures (Dodo mutation tree + Egg Extractor, 12-color Donkey → **Unicorn** breeding, Yak, Dropbear, Scorpion, Fish, Shark, gold-coin **Cave Troll** taming/breeding).
 * **Economy & Game Modes:** Copper/Gold/Platinum coins, **Trade Portal** (Lv 1–6, dynamic supply/demand, 25% sell ratio, jobs), **Custom Rules**, and **Expert Mode**.

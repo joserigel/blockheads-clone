@@ -411,8 +411,9 @@ void AppendWorkerMesh(std::vector<BlockVertex>& out,
     const float facing = static_cast<float>(worker.FacingDir());
     const float z0 = -0.64F;
     const float z1 = -0.18F;
+    const WorkerAppearance& app = worker.Appearance();
 
-    const ColorRgb pants{0.26F, 0.32F, 0.46F};
+    const ColorRgb pants{app.pants[0], app.pants[1], app.pants[2]};
     AppendBox25D(out, center_x - 0.20F + swing * 0.5F, feet_y, z0 + 0.06F,
                  center_x - 0.02F + swing * 0.5F, feet_y + 0.62F, z1 - 0.06F,
                  pants, sky_light, block_light);
@@ -420,19 +421,35 @@ void AppendWorkerMesh(std::vector<BlockVertex>& out,
                  center_x + 0.20F - swing * 0.5F, feet_y + 0.62F, z1 - 0.06F,
                  pants, sky_light, block_light);
 
-    const ColorRgb tunic{0.18F, 0.46F, 0.80F};
+    const ColorRgb tunic{app.tunic[0], app.tunic[1], app.tunic[2]};
     AppendBox25D(out, center_x - 0.24F, feet_y + 0.62F, z0,
                  center_x + 0.24F, feet_y + 1.35F, z1,
                  tunic, sky_light, block_light);
 
-    const ColorRgb skin{0.92F, 0.75F, 0.58F};
-    const ColorRgb hair{0.27F, 0.18F, 0.12F};
+    if (worker.Items().Wearable(WearableSlot::kTorso).id == ItemId::kJetpack) {
+        const float pack_x = center_x - facing * 0.26F;
+        AppendBox25D(out, pack_x - 0.09F, feet_y + 0.68F, z0 + 0.06F,
+                     pack_x + 0.09F, feet_y + 1.28F, z1 - 0.06F,
+                     ColorRgb{0.84F, 0.34F, 0.18F}, sky_light, block_light);
+    }
+
+    const ColorRgb skin{app.skin[0], app.skin[1], app.skin[2]};
+    const ColorRgb hair{app.hair[0], app.hair[1], app.hair[2]};
     AppendBox25D(out, center_x - 0.26F, feet_y + 1.35F, z0 - 0.02F,
                  center_x + 0.26F, feet_y + 1.80F, z1 + 0.02F,
                  skin, sky_light, block_light);
     AppendBox25D(out, center_x - 0.27F, feet_y + 1.76F, z0 - 0.03F,
                  center_x + 0.27F, feet_y + 1.94F, z1 + 0.03F,
                  hair, sky_light, block_light);
+
+    const ItemStack head_gear = worker.Items().Wearable(WearableSlot::kHead);
+    if (!head_gear.Empty()) {
+        const ItemInfo& hinfo = GetItemInfo(head_gear.id);
+        AppendBox25D(out, center_x - 0.29F, feet_y + 1.82F, z0 - 0.05F,
+                     center_x + 0.29F, feet_y + 2.02F, z1 + 0.05F,
+                     ColorRgb{hinfo.icon_r, hinfo.icon_g, hinfo.icon_b},
+                     sky_light, block_light);
+    }
 
     const float eye_x = center_x + facing * 0.10F;
     AppendFrontQuad(out, eye_x - 0.03F, feet_y + 1.56F,
@@ -570,13 +587,13 @@ void Renderer::DrawFrame(const World& world,
     const float aspect =
         static_cast<float>(framebuffer_width) / static_cast<float>(framebuffer_height);
     if (camera.IsMapView()) {
-        RenderMapView(world, camera, worker, aspect);
+        RenderMapView(world, camera, worker, aspect, hud_ctx);
     } else {
         RenderSkyBackground(world, camera, sky, aspect);
         const VisibleChunkRange visible = camera.ComputeVisibleChunks(aspect);
         EnsureVisibleChunksUploaded(world, visible);
         RenderOpaqueWorldChunks(world, camera, sky, visible, aspect);
-        RenderEntitiesAndOverlays(world, camera, worker, sky, overlay, aspect, hud_ctx.weather);
+        RenderEntitiesAndOverlays(world, camera, worker, sky, overlay, aspect, hud_ctx);
         RenderTranslucentWorldChunks(world, camera, sky, visible, aspect);
     }
 
@@ -841,20 +858,32 @@ void Renderer::RenderEntitiesAndOverlays(const World& world,
                                          const SkyState& sky,
                                          const RenderOverlayState& overlay,
                                          float aspect_ratio,
-                                         WeatherType weather) noexcept {
+                                         const HudContextState& hud_ctx) noexcept {
     std::vector<BlockVertex> vertices;
     vertices.reserve(512);
+    const WeatherType weather = hud_ctx.weather;
 
-    if (worker.IsInitialized()) {
-        const float worker_x =
-            WrappedRenderX(worker.PosX(), camera.CenterX(), world.Width());
-        const int wx = world.WrapX(worker.TileX());
-        const int wy = std::clamp(worker.TileY() + 1, 0, world.Height() - 1);
+    auto draw_one_worker = [&](const Worker& w) {
+        if (!w.IsInitialized()) {
+            return;
+        }
+        const float wx_ren =
+            WrappedRenderX(w.PosX(), camera.CenterX(), world.Width());
+        const int wx = world.WrapX(w.TileX());
+        const int wy = std::clamp(w.TileY() + 1, 0, world.Height() - 1);
         const float denom = static_cast<float>(kMaxLightLevel);
         const float w_sky = static_cast<float>(world.GetSkyLight(wx, wy)) / denom;
         const float w_blk =
             std::max(0.12F, static_cast<float>(world.GetBlockLight(wx, wy)) / denom);
-        AppendWorkerMesh(vertices, worker_x, worker.PosY(), worker, w_sky, w_blk);
+        AppendWorkerMesh(vertices, wx_ren, w.PosY(), w, w_sky, w_blk);
+    };
+
+    if (hud_ctx.workers != nullptr) {
+        for (const Worker& w : hud_ctx.workers->All()) {
+            draw_one_worker(w);
+        }
+    } else {
+        draw_one_worker(worker);
     }
 
     const auto& queue = worker.Queue();
@@ -958,7 +987,8 @@ void Renderer::RenderEntitiesAndOverlays(const World& world,
 void Renderer::RenderMapView(const World& world,
                              const Camera& camera,
                              const Worker& worker,
-                             float aspect_ratio) noexcept {
+                             float aspect_ratio,
+                             const HudContextState& hud_ctx) noexcept {
     EnsureMapTexture(world);
 
     glDisable(GL_DEPTH_TEST);
@@ -987,18 +1017,32 @@ void Renderer::RenderMapView(const World& world,
     glBindTexture(GL_TEXTURE_2D, 0);
 
     if (worker.IsInitialized()) {
-        const float marker_x =
-            WrappedRenderX(worker.PosX(), camera.CenterX(), world.Width());
-        const float marker_y = worker.PosY() + 1.0F;
         const float half = std::max(3.0F, visible_h * 0.012F);
         std::vector<BlockVertex> marker_verts;
-        AppendFrontQuad(marker_verts,
-                        marker_x - half,
-                        marker_y - half,
-                        marker_x + half,
-                        marker_y + half,
-                        0.0F,
-                        ColorRgb{0.98F, 0.25F, 0.22F});
+        if (hud_ctx.workers != nullptr) {
+            for (int i = 0; i < hud_ctx.workers->Count(); ++i) {
+                const Worker& w = hud_ctx.workers->At(i);
+                const float mx = WrappedRenderX(w.PosX(), camera.CenterX(), world.Width());
+                const float my = w.PosY() + 1.0F;
+                const ColorRgb col =
+                    (i == hud_ctx.workers->ActiveIndex())
+                        ? ColorRgb{0.98F, 0.25F, 0.22F}
+                        : ColorRgb{0.98F, 0.84F, 0.24F};
+                AppendFrontQuad(marker_verts, mx - half, my - half,
+                                mx + half, my + half, 0.0F, col);
+            }
+        } else {
+            const float marker_x =
+                WrappedRenderX(worker.PosX(), camera.CenterX(), world.Width());
+            const float marker_y = worker.PosY() + 1.0F;
+            AppendFrontQuad(marker_verts,
+                            marker_x - half,
+                            marker_y - half,
+                            marker_x + half,
+                            marker_y + half,
+                            0.0F,
+                            ColorRgb{0.98F, 0.25F, 0.22F});
+        }
         const glm::mat4 ortho = glm::ortho(camera.CenterX() - visible_w * 0.5F,
                                            camera.CenterX() + visible_w * 0.5F,
                                            camera.CenterY() - visible_h * 0.5F,

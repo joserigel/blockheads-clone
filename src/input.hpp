@@ -40,6 +40,8 @@ public:
     bool ConsumeInventoryToggle() noexcept;
     bool ConsumeHelpToggle() noexcept;
     bool ConsumeBasketSubCycle() noexcept;
+    int ConsumePaintCycleDelta() noexcept;
+    bool ConsumeNextWorkerRequest() noexcept;
     bool ConsumeEatRequest() noexcept;
     bool ConsumeMeditateRequest() noexcept;
     bool ConsumeSleepToggle() noexcept;
@@ -97,6 +99,11 @@ private:
     bool help_toggle_requested_ = false;
     bool basket_cycle_key_was_down_ = false;
     bool basket_cycle_requested_ = false;
+    bool paint_prev_was_down_ = false;
+    bool paint_next_was_down_ = false;
+    int paint_cycle_delta_ = 0;
+    bool next_worker_was_down_ = false;
+    bool next_worker_requested_ = false;
     bool eat_key_was_down_ = false;
     bool eat_requested_ = false;
     bool meditate_key_was_down_ = false;

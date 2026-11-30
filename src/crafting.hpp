@@ -26,6 +26,7 @@ struct Recipe {
     int ingredient_count = 0;
     bool is_upgrade = false;
     int target_level = 1;
+    bool requires_power = false;
 };
 
 std::vector<Recipe> GetRecipesForStation(MidgroundType station,

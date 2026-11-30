@@ -1,6 +1,8 @@
 #include "worker.hpp"
 
+#include "electricity.hpp"
 #include "lighting.hpp"
+#include "paint.hpp"
 
 #include <algorithm>
 #include <array>
@@ -16,8 +18,7 @@ constexpr float kPlaceDurationSec = 0.18F;
 constexpr float kGearPulseDurationSec = 0.35F;
 
 bool IsPickaxeItem(ItemId id) noexcept {
-    return id == ItemId::kFlintPickaxe || id == ItemId::kStonePickaxe ||
-           id == ItemId::kBronzePickaxe;
+    return IsPickaxeTool(id);
 }
 
 bool IsSpadeItem(ItemId id) noexcept {
@@ -79,12 +80,26 @@ bool HasMidgroundAnchor(const World& world,
     }
     if (type == MidgroundType::kTorch || type == MidgroundType::kOilLantern ||
         type == MidgroundType::kSteelLantern ||
-        type == MidgroundType::kIceTorch) {
+        type == MidgroundType::kIceTorch ||
+        type == MidgroundType::kCopperWire) {
         if (tile.backwall != BlockType::kAir) {
             return true;
         }
         return IsSolidOpaque(world.GetTile(wx - 1, y).foreground) ||
                IsSolidOpaque(world.GetTile(wx + 1, y).foreground);
+    }
+    if (type == MidgroundType::kLadder || type == MidgroundType::kElevatorShaft ||
+        type == MidgroundType::kStairs || IsDoorOrTrapdoor(type)) {
+        if (tile.backwall != BlockType::kAir) {
+            return true;
+        }
+        if (y > 0 && world.GetTile(wx, y - 1).midground == type) {
+            return true;
+        }
+        return IsSolidOpaque(world.GetTile(wx - 1, y).foreground) ||
+               IsSolidOpaque(world.GetTile(wx + 1, y).foreground) ||
+               (y + 1 < world.Height() &&
+                IsSolidOpaque(world.GetTile(wx, y + 1).foreground));
     }
     return tile.backwall != BlockType::kAir;
 }
@@ -153,6 +168,66 @@ ItemId ItemForMidground(MidgroundType type) noexcept {
             return ItemId::kWoodenChest;
         case MidgroundType::kGoldenChest:
             return ItemId::kGoldenChest;
+        case MidgroundType::kTailorBench:
+            return ItemId::kTailorBench;
+        case MidgroundType::kDyeBench:
+            return ItemId::kDyeBench;
+        case MidgroundType::kMixingBench:
+            return ItemId::kMixingBench;
+        case MidgroundType::kPress:
+            return ItemId::kPress;
+        case MidgroundType::kBuildersBench:
+            return ItemId::kBuildersBench;
+        case MidgroundType::kMetalworkBench:
+            return ItemId::kMetalworkBench;
+        case MidgroundType::kArmorBench:
+            return ItemId::kArmorBench;
+        case MidgroundType::kTrainYard:
+            return ItemId::kTrainYard;
+        case MidgroundType::kRefinery:
+            return ItemId::kRefinery;
+        case MidgroundType::kElectricSluice:
+            return ItemId::kElectricSluice;
+        case MidgroundType::kEggExtractor:
+            return ItemId::kEggExtractor;
+        case MidgroundType::kSteamGenerator:
+            return ItemId::kSteamGenerator;
+        case MidgroundType::kSolarPanel:
+            return ItemId::kSolarPanel;
+        case MidgroundType::kFlywheel:
+            return ItemId::kFlywheel;
+        case MidgroundType::kCopperWire:
+            return ItemId::kCopperWire;
+        case MidgroundType::kElevatorMotor:
+            return ItemId::kElevatorMotor;
+        case MidgroundType::kLadder:
+            return ItemId::kLadder;
+        case MidgroundType::kStairs:
+            return ItemId::kStairs;
+        case MidgroundType::kWoodenDoor:
+            return ItemId::kWoodenDoor;
+        case MidgroundType::kIronDoor:
+            return ItemId::kIronDoor;
+        case MidgroundType::kTrapdoor:
+            return ItemId::kTrapdoor;
+        case MidgroundType::kElevatorShaft:
+            return ItemId::kElevatorShaft;
+        case MidgroundType::kRail:
+            return ItemId::kRail;
+        case MidgroundType::kTrainStation:
+            return ItemId::kTrainStation;
+        case MidgroundType::kSafe:
+            return ItemId::kSafe;
+        case MidgroundType::kDisplayCabinet:
+            return ItemId::kDisplayCabinet;
+        case MidgroundType::kFeederChest:
+            return ItemId::kFeederChest;
+        case MidgroundType::kPortalChest:
+            return ItemId::kPortalChest;
+        case MidgroundType::kOwnershipSign:
+            return ItemId::kOwnershipSign;
+        case MidgroundType::kGoldenBed:
+            return ItemId::kGoldenBed;
         default:
             return ItemId::kNone;
     }
@@ -265,14 +340,33 @@ ToolMatch EvaluateToolMatch(ItemId item,
 
 float ComputeMineDuration(ItemId item, BlockType target) noexcept {
     const bool hard_block = IsPickaxeTarget(target);
-    if (item == ItemId::kBronzePickaxe) {
-        return hard_block ? 0.25F : 1.15F;
-    }
-    if (item == ItemId::kStonePickaxe) {
-        return hard_block ? 0.38F : 1.30F;
-    }
-    if (item == ItemId::kFlintPickaxe) {
-        return hard_block ? 0.55F : 1.45F;
+    if (hard_block && IsPickaxeTool(item)) {
+        switch (item) {
+            case ItemId::kDiamondPickaxe:
+                return 0.06F;
+            case ItemId::kTitaniumPickaxe:
+            case ItemId::kRubyPickaxe:
+                return 0.07F;
+            case ItemId::kSteelPickaxe:
+            case ItemId::kEmeraldPickaxe:
+                return 0.09F;
+            case ItemId::kGoldPickaxe:
+            case ItemId::kSapphirePickaxe:
+                return 0.11F;
+            case ItemId::kIronPickaxe:
+            case ItemId::kAmethystPickaxe:
+                return 0.14F;
+            case ItemId::kBronzePickaxe:
+                return 0.25F;
+            case ItemId::kStonePickaxe:
+                return 0.38F;
+            case ItemId::kFlintPickaxe:
+                return 0.55F;
+            default:
+                break;
+        }
+    } else if (IsPickaxeTool(item)) {
+        return 1.10F;
     }
     if (item == ItemId::kTinSpade) {
         return IsSpadeTarget(target) ? 0.14F : 1.90F;
@@ -371,7 +465,13 @@ bool Worker::QueueOrToggleTile(const World& world,
     action.y = y;
     action.item = active_item;
 
-    if (info.place_block != BlockType::kAir) {
+    if (active_item == ItemId::kPaintBucket ||
+        active_item == ItemId::kPaintStripper) {
+        if (!IsSolidOpaque(tile.foreground) && tile.backwall == BlockType::kAir) {
+            return false;
+        }
+        action.type = ActionType::kPaintTile;
+    } else if (info.place_block != BlockType::kAir) {
         if (IsSolidOpaque(tile.foreground)) {
             return false;
         }
@@ -392,9 +492,12 @@ bool Worker::QueueOrToggleTile(const World& world,
         action.type = ActionType::kMineForeground;
     } else if (!IsSolidOpaque(tile.foreground) &&
                IsBed(tile.midground) && active_item == ItemId::kNone) {
-        const RestMode mode = (tile.midground == MidgroundType::kSoftBed)
-                                  ? RestMode::kSleepingSoftBed
-                                  : RestMode::kSleepingWoodenBed;
+        RestMode mode = RestMode::kSleepingWoodenBed;
+        if (tile.midground == MidgroundType::kSoftBed) {
+            mode = RestMode::kSleepingSoftBed;
+        } else if (tile.midground == MidgroundType::kGoldenBed) {
+            mode = RestMode::kSleepingGoldenBed;
+        }
         return QueueSleepAt(world, wx, y, mode);
     } else if (!IsSolidOpaque(tile.foreground) &&
                tile.midground != MidgroundType::kNone &&
@@ -410,8 +513,11 @@ bool Worker::QueueOrToggleTile(const World& world,
         action.type = ActionType::kMineBackwall;
     } else {
         action.type = ActionType::kMove;
-        action.y = ResolveMoveTargetY(world, wx, y);
-        if (!IsStandableOrClimbable(world, wx, action.y)) {
+        const TraversalCapabilities caps = BuildTraversalCapabilities(nullptr);
+        if (!IsStandableOrClimbable(world, wx, y, caps)) {
+            action.y = ResolveMoveTargetY(world, wx, y);
+        }
+        if (!IsStandableOrClimbable(world, wx, action.y, caps)) {
             return false;
         }
     }
@@ -552,6 +658,13 @@ bool Worker::QuickUseSlot(const SlotRef& ref) noexcept {
         }
         return true;
     }
+    if (stack.id == ItemId::kJetpackFuel &&
+        inventory_.Wearable(WearableSlot::kTorso).id == ItemId::kJetpack) {
+        if (inventory_.ConsumeFromSlot(ref, 1)) {
+            jetpack_fuel_ = 100.0F;
+            return true;
+        }
+    }
     if (stack.id == ItemId::kBasket && ref.kind == SlotRef::Kind::kPrimary) {
         inventory_.SelectPrimary(ref.primary);
         return true;
@@ -579,7 +692,8 @@ void Worker::Update(World& world,
                     float dt,
                     bool is_night,
                     float ambient_temp_c,
-                    bool is_raining) {
+                    bool is_raining,
+                    const PowerNetwork* power) {
     if (!initialized_ || dt <= 0.0F) {
         return;
     }
@@ -621,12 +735,22 @@ void Worker::Update(World& world,
         return;
     }
 
+    // Autonomous AI when wearing Tin Foil Hat.
+    if (queue_.empty() &&
+        inventory_.Wearable(WearableSlot::kHead).id == ItemId::kTinFoilHat) {
+        ai_cooldown_ -= dt;
+        if (ai_cooldown_ <= 0.0F) {
+            RunAutonomousAiStep(world);
+        }
+    }
+
     const float speed_mult = WorkSpeedMultiplier(survival_, ctx.has_speed_artifact);
     const float move_speed_mult = speed_mult * (ctx.has_move_artifact ? 2.0F : 1.0F);
+    const TraversalCapabilities caps = BuildTraversalCapabilities(power);
 
     while (!queue_.empty()) {
         if (!active_task_routed_) {
-            if (!TryStartFrontAction(world)) {
+            if (!TryStartFrontAction(world, power)) {
                 queue_.pop_front();
                 continue;
             }
@@ -645,10 +769,32 @@ void Worker::Update(World& world,
             }
 
             const float distance = std::hypot(dx, dy);
-            const float base_speed =
-                (std::abs(dy) > 0.1F && std::abs(dx) < 0.1F)
-                    ? kClimbSpeedTilesPerSec
-                    : kWalkSpeedTilesPerSec;
+            const Tile next_world_tile = world.GetTile(next_tile.x, next_tile.y);
+            const Tile cur_world_tile = world.GetTile(TileX(), TileY());
+            float base_speed = kWalkSpeedTilesPerSec;
+            if ((cur_world_tile.midground == MidgroundType::kElevatorShaft ||
+                 next_world_tile.midground == MidgroundType::kElevatorShaft) &&
+                power != nullptr &&
+                (power->IsTilePowered(world, next_tile.x, next_tile.y) ||
+                 power->IsTilePowered(world, TileX(), TileY()))) {
+                base_speed = 12.0F;
+            } else if (cur_world_tile.midground == MidgroundType::kRail &&
+                       next_world_tile.midground == MidgroundType::kRail) {
+                if (inventory_.CountItem(ItemId::kSteamLocomotive) > 0) {
+                    base_speed = 16.0F;
+                } else if (inventory_.CountItem(ItemId::kRailHandcar) > 0) {
+                    base_speed = 11.0F;
+                }
+            } else if (caps.has_boat &&
+                       next_world_tile.foreground == BlockType::kWater) {
+                base_speed = 8.5F;
+            } else if (caps.has_jetpack && next_world_tile.backwall == BlockType::kAir &&
+                       !IsSolidOpaque(world.GetTile(next_tile.x, std::max(0, next_tile.y - 1)).foreground)) {
+                base_speed = 9.5F;
+                jetpack_fuel_ = std::max(0.0F, jetpack_fuel_ - 0.85F * dt);
+            } else if (std::abs(dy) > 0.1F && std::abs(dx) < 0.1F) {
+                base_speed = kClimbSpeedTilesPerSec;
+            }
             const float step = base_speed * move_speed_mult * dt;
             anim_time_ += dt * move_speed_mult;
 
@@ -700,7 +846,7 @@ void Worker::Update(World& world,
         anim_time_ += dt * speed_mult;
         action_elapsed_ += dt * speed_mult;
         if (action_elapsed_ >= action_duration_) {
-            ExecuteCompletedAction(world, front);
+            ExecuteCompletedAction(world, front, power);
             if (front.type == ActionType::kCraft && front.craft_remaining > 0 &&
                 CanCraftRecipe(inventory_, front.craft_recipe, 1)) {
                 action_elapsed_ = 0.0F;
@@ -718,6 +864,139 @@ void Worker::Update(World& world,
     }
 
     working_ = false;
+}
+
+void Worker::SetAppearance(const WorkerAppearance& app) {
+    appearance_ = app;
+}
+
+const WorkerAppearance& Worker::Appearance() const noexcept {
+    return appearance_;
+}
+
+void Worker::CycleAppearance() noexcept {
+    appearance_preset_ = (appearance_preset_ + 1) % 5;
+    constexpr std::array<std::array<float, 3>, 5> kTunics = {{
+        {0.18F, 0.46F, 0.80F},
+        {0.78F, 0.26F, 0.42F},
+        {0.22F, 0.64F, 0.36F},
+        {0.62F, 0.32F, 0.76F},
+        {0.86F, 0.52F, 0.18F},
+    }};
+    constexpr std::array<std::array<float, 3>, 5> kHairs = {{
+        {0.27F, 0.18F, 0.12F},
+        {0.72F, 0.24F, 0.16F},
+        {0.14F, 0.12F, 0.12F},
+        {0.88F, 0.72F, 0.24F},
+        {0.16F, 0.18F, 0.24F},
+    }};
+    appearance_.tunic = kTunics[static_cast<std::size_t>(appearance_preset_)];
+    appearance_.hair = kHairs[static_cast<std::size_t>(appearance_preset_)];
+}
+
+void Worker::SelectPaintColor(std::uint8_t paint_id) noexcept {
+    if (paint_id == 0U || paint_id > kPaintColorCount) {
+        return;
+    }
+    paint_color_ = paint_id;
+}
+
+void Worker::CyclePaintColor(int delta) noexcept {
+    int c = static_cast<int>(paint_color_) - 1 + delta;
+    c = ((c % kPaintColorCount) + kPaintColorCount) % kPaintColorCount;
+    paint_color_ = static_cast<std::uint8_t>(c + 1);
+}
+
+std::uint8_t Worker::SelectedPaintColor() const noexcept {
+    return paint_color_;
+}
+
+int Worker::PaintBucketUses() const noexcept {
+    return paint_bucket_uses_;
+}
+
+float Worker::JetpackFuel() const noexcept {
+    return jetpack_fuel_;
+}
+
+void Worker::SetJetpackFuel(float fuel) noexcept {
+    jetpack_fuel_ = std::clamp(fuel, 0.0F, 100.0F);
+}
+
+TraversalCapabilities Worker::BuildTraversalCapabilities(
+    const PowerNetwork* power) const noexcept {
+    TraversalCapabilities caps;
+    caps.has_jetpack =
+        (inventory_.Wearable(WearableSlot::kTorso).id == ItemId::kJetpack &&
+         jetpack_fuel_ > 0.0F);
+    caps.has_boat = (inventory_.CountItem(ItemId::kBoat) > 0);
+    caps.has_rail_vehicle =
+        (inventory_.CountItem(ItemId::kRailHandcar) > 0 ||
+         inventory_.CountItem(ItemId::kSteamLocomotive) > 0);
+    caps.power = power;
+    return caps;
+}
+
+void Worker::RunAutonomousAiStep(World& world) {
+    if (survival_.hunger < 45.0F && EatFirstAvailableFood()) {
+        ai_cooldown_ = 1.0F;
+        return;
+    }
+    if (survival_.energy < 20.0F) {
+        StartSleepOnFloor();
+        ai_cooldown_ = 2.0F;
+        return;
+    }
+
+    const int wx = world.WrapX(TileX());
+    const int wy = TileY();
+    int target_x = 0;
+    int target_y = -1;
+    for (int r = 1; r <= 5 && target_y < 0; ++r) {
+        for (int dy = -2; dy <= 3 && target_y < 0; ++dy) {
+            for (const int dx : {-r, r}) {
+                const int cx = world.WrapX(wx + dx);
+                const int cy = wy + dy;
+                if (!world.IsValidY(cy)) {
+                    continue;
+                }
+                const BlockType fg = world.GetTile(cx, cy).foreground;
+                if ((fg >= BlockType::kCoalOre && fg <= BlockType::kTimeCrystalBlock)) {
+                    target_x = cx;
+                    target_y = cy;
+                    break;
+                }
+            }
+        }
+    }
+
+    if (target_y >= 0) {
+        QueuedAction mine;
+        mine.type = ActionType::kMineForeground;
+        mine.x = target_x;
+        mine.y = target_y;
+        mine.item = inventory_.ActiveItemId();
+        queue_.push_back(mine);
+        ai_cooldown_ = 1.2F;
+        return;
+    }
+
+    // Otherwise patrol a step ahead along passable ground.
+    for (int step = 2; step <= 4; ++step) {
+        const int gx = world.WrapX(wx + facing_dir_ * step);
+        const int gy = ResolveMoveTargetY(world, gx, wy);
+        if (IsStandableOrClimbable(world, gx, gy, BuildTraversalCapabilities(nullptr))) {
+            QueuedAction mv;
+            mv.type = ActionType::kMove;
+            mv.x = gx;
+            mv.y = gy;
+            queue_.push_back(mv);
+            ai_cooldown_ = 1.4F;
+            return;
+        }
+    }
+    facing_dir_ = -facing_dir_;
+    ai_cooldown_ = 0.8F;
 }
 
 float Worker::PosX() const noexcept {
@@ -778,23 +1057,28 @@ bool Worker::ContainsWorldPoint(const World& world,
     return dx <= 0.55F && wy >= pos_y_ - 0.1F && wy <= pos_y_ + 2.1F;
 }
 
-bool Worker::TryStartFrontAction(const World& world) {
+bool Worker::TryStartFrontAction(const World& world, const PowerNetwork* power) {
     const QueuedAction& front = queue_.front();
     const GridPos start{world.WrapX(TileX()), TileY()};
     const GridPos target{front.x, front.y};
+    const TraversalCapabilities caps = BuildTraversalCapabilities(power);
 
     PathResult path;
     if (front.type == ActionType::kMove) {
-        path = FindPath(world, start, target);
+        path = FindPath(world, start, target, 4096, caps);
     } else if (front.type == ActionType::kSleep) {
-        path = FindPathToInteract(world, start, target, false);
+        path = FindPathToInteract(world, start, target, false, 4096, caps);
     } else if (front.type == ActionType::kCraft) {
         const Tile tile = world.GetTile(front.x, front.y);
         if (tile.midground != front.craft_recipe.station ||
             !CanCraftRecipe(inventory_, front.craft_recipe, 1)) {
             return false;
         }
-        path = FindPathToInteract(world, start, target, false);
+        if (front.craft_recipe.requires_power &&
+            (power == nullptr || !power->IsTilePowered(world, front.x, front.y))) {
+            return false;
+        }
+        path = FindPathToInteract(world, start, target, false, 4096, caps);
         action_duration_ = front.craft_recipe.craft_seconds;
     } else {
         const Tile tile = world.GetTile(front.x, front.y);
@@ -819,10 +1103,11 @@ bool Worker::TryStartFrontAction(const World& world) {
 
         const bool avoid_overlap =
             (front.type == ActionType::kPlaceForeground);
-        path = FindPathToInteract(world, start, target, avoid_overlap);
+        path = FindPathToInteract(world, start, target, avoid_overlap, 4096, caps);
 
         if (front.type == ActionType::kPlaceForeground ||
-            front.type == ActionType::kPlaceMidground) {
+            front.type == ActionType::kPlaceMidground ||
+            front.type == ActionType::kPaintTile) {
             action_duration_ = kPlaceDurationSec;
         } else if (front.type == ActionType::kMineForeground) {
             action_duration_ =
@@ -847,11 +1132,29 @@ bool Worker::TryStartFrontAction(const World& world) {
     return true;
 }
 
-void Worker::ExecuteCompletedAction(World& world, QueuedAction& action) {
+void Worker::ExecuteCompletedAction(World& world,
+                                    QueuedAction& action,
+                                    const PowerNetwork* power) {
     const Tile tile = world.GetTile(action.x, action.y);
     bool changed = false;
 
-    if (action.type == ActionType::kMineForeground) {
+    if (action.type == ActionType::kPaintTile) {
+        if (action.item == ItemId::kPaintBucket && paint_bucket_uses_ > 0) {
+            if (IsSolidOpaque(tile.foreground)) {
+                world.SetForegroundPaint(action.x, action.y, paint_color_);
+            } else if (tile.backwall != BlockType::kAir) {
+                world.SetBackwallPaint(action.x, action.y, paint_color_);
+            }
+            --paint_bucket_uses_;
+            if (paint_bucket_uses_ <= 0 && consume_inventory_) {
+                inventory_.RemoveItem(ItemId::kPaintBucket, 1);
+                paint_bucket_uses_ = kPaintBucketUses;
+            }
+        } else if (action.item == ItemId::kPaintStripper) {
+            world.SetForegroundPaint(action.x, action.y, 0U);
+            world.SetBackwallPaint(action.x, action.y, 0U);
+        }
+    } else if (action.type == ActionType::kMineForeground) {
         if (IsSolidOpaque(tile.foreground) &&
             tile.foreground != BlockType::kMagma) {
             const BlockType mined = tile.foreground;
@@ -900,7 +1203,10 @@ void Worker::ExecuteCompletedAction(World& world, QueuedAction& action) {
             }
         }
     } else if (action.type == ActionType::kCraft) {
-        if (tile.midground == action.craft_recipe.station &&
+        const bool power_ok = !action.craft_recipe.requires_power ||
+                              (power != nullptr &&
+                               power->IsTilePowered(world, action.x, action.y));
+        if (power_ok && tile.midground == action.craft_recipe.station &&
             ConsumeRecipeIngredients(inventory_, action.craft_recipe, 1)) {
             if (action.craft_recipe.is_upgrade) {
                 world.SetStationLevel(
@@ -970,7 +1276,7 @@ void Worker::GrantMineDrops(const World& world,
         return;
     }
 
-    const int ore_qty = IsPickaxeItem(tool) ? 3 : 1;
+    const int ore_qty = (IsPickaxeItem(tool) ? 3 : 1) * GetGemPickaxeMultiplier(tool);
     switch (block) {
         case BlockType::kCoalOre:
             inventory_.AddItem(ItemId::kCharcoal, ore_qty);
@@ -1074,7 +1380,9 @@ SurvivalContext Worker::BuildSurvivalContext(const World& world,
     const Tile head_tile = world.GetTile(wx, head_y);
     bool roof_overhead = false;
     for (int dy = 2; dy <= 10 && wy + dy < world.Height(); ++dy) {
-        if (IsSolidOpaque(world.GetTile(wx, wy + dy).foreground)) {
+        const Tile above = world.GetTile(wx, wy + dy);
+        if (IsSolidOpaque(above.foreground) ||
+            above.midground == MidgroundType::kTrapdoor) {
             roof_overhead = true;
             break;
         }
@@ -1096,6 +1404,7 @@ SurvivalContext Worker::BuildSurvivalContext(const World& world,
             if (n.midground == MidgroundType::kCampfire ||
                 n.midground == MidgroundType::kFurnace ||
                 n.midground == MidgroundType::kKiln ||
+                n.midground == MidgroundType::kSteamGenerator ||
                 n.foreground == BlockType::kMagma) {
                 ctx.near_heat = true;
                 return ctx;

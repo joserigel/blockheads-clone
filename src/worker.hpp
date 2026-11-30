@@ -7,11 +7,15 @@
 #include "survival.hpp"
 #include "world.hpp"
 
+#include <array>
 #include <cstdint>
 #include <deque>
+#include <string>
 #include <vector>
 
 namespace blockheads {
+
+class PowerNetwork;
 
 enum class ToolMatch : std::uint8_t {
     kOptimal = 0,
@@ -27,6 +31,15 @@ enum class ActionType : std::uint8_t {
     kPlaceMidground,
     kCraft,
     kSleep,
+    kPaintTile,
+};
+
+struct WorkerAppearance {
+    std::string name = "Blockhead";
+    std::array<float, 3> skin{0.92F, 0.75F, 0.58F};
+    std::array<float, 3> hair{0.27F, 0.18F, 0.12F};
+    std::array<float, 3> tunic{0.18F, 0.46F, 0.80F};
+    std::array<float, 3> pants{0.26F, 0.32F, 0.46F};
 };
 
 struct QueuedAction {
@@ -86,7 +99,22 @@ public:
                 float dt,
                 bool is_night = false,
                 float ambient_temp_c = 20.0F,
-                bool is_raining = false);
+                bool is_raining = false,
+                const PowerNetwork* power = nullptr);
+
+    void SetAppearance(const WorkerAppearance& app);
+    const WorkerAppearance& Appearance() const noexcept;
+    void CycleAppearance() noexcept;
+
+    void SelectPaintColor(std::uint8_t paint_id) noexcept;
+    void CyclePaintColor(int delta) noexcept;
+    std::uint8_t SelectedPaintColor() const noexcept;
+    int PaintBucketUses() const noexcept;
+    float JetpackFuel() const noexcept;
+    void SetJetpackFuel(float fuel) noexcept;
+
+    TraversalCapabilities BuildTraversalCapabilities(
+        const PowerNetwork* power = nullptr) const noexcept;
 
     float PosX() const noexcept;
     float PosY() const noexcept;
@@ -106,8 +134,11 @@ public:
                             float wy) const noexcept;
 
 private:
-    bool TryStartFrontAction(const World& world);
-    void ExecuteCompletedAction(World& world, QueuedAction& action);
+    bool TryStartFrontAction(const World& world, const PowerNetwork* power);
+    void ExecuteCompletedAction(World& world,
+                                QueuedAction& action,
+                                const PowerNetwork* power);
+    void RunAutonomousAiStep(World& world);
     void GrantMineDrops(const World& world,
                         int x,
                         int y,
@@ -123,7 +154,14 @@ private:
     bool consume_inventory_ = true;
     Inventory inventory_;
     SurvivalStats survival_;
+    WorkerAppearance appearance_{};
+    int appearance_preset_ = 0;
     SpawnLocation portal_spawn_{};
+
+    std::uint8_t paint_color_ = 2;
+    int paint_bucket_uses_ = 128;
+    float jetpack_fuel_ = 100.0F;
+    float ai_cooldown_ = 0.0F;
 
     float pos_x_ = 0.5F;
     float pos_y_ = 0.0F;

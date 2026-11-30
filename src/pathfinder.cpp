@@ -1,5 +1,7 @@
 #include "pathfinder.hpp"
 
+#include "electricity.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -34,30 +36,50 @@ struct Neighbor {
 
 void CollectNeighbors(const World& world,
                       GridPos current,
+                      const TraversalCapabilities& caps,
                       std::vector<Neighbor>& out) {
     out.clear();
     const int x = current.x;
     const int y = current.y;
+    const Tile cur_feet = world.GetTile(x, y);
 
     for (const int dir : {-1, 1}) {
         const int nx = world.WrapX(x + dir);
+        const Tile nb_feet = world.GetTile(nx, y);
 
-        // 1. Flat horizontal walk.
-        if (IsStandableOrClimbable(world, nx, y)) {
-            out.push_back(Neighbor{GridPos{nx, y}, 1.0F});
+        // 1. Flat horizontal walk, Boat water skim, Rail glide, or Jetpack flight.
+        if (IsStandableOrClimbable(world, nx, y, caps)) {
+            float cost = 1.0F;
+            if (cur_feet.midground == MidgroundType::kRail &&
+                nb_feet.midground == MidgroundType::kRail) {
+                cost = caps.has_rail_vehicle ? 0.35F : 0.75F;
+            } else if (caps.has_boat &&
+                       nb_feet.foreground == BlockType::kWater) {
+                cost = 0.55F;
+            } else if (caps.has_jetpack) {
+                cost = 0.85F;
+            }
+            out.push_back(Neighbor{GridPos{nx, y}, cost});
         }
 
-        // 2. Auto-step UP 1 block (requires headroom above current position).
+        // 2. Stairs / Auto-step UP 1 block (or Rail incline).
         if (world.IsValidY(y + 2) &&
             !IsSolidOpaque(world.GetTile(x, y + 2).foreground) &&
-            IsSolidOpaque(world.GetTile(nx, y).foreground) &&
-            IsStandableOrClimbable(world, nx, y + 1)) {
-            out.push_back(Neighbor{GridPos{nx, y + 1}, 1.35F});
+            (IsSolidOpaque(nb_feet.foreground) ||
+             nb_feet.midground == MidgroundType::kStairs ||
+             cur_feet.midground == MidgroundType::kStairs ||
+             world.GetTile(nx, y + 1).midground == MidgroundType::kStairs) &&
+            IsStandableOrClimbable(world, nx, y + 1, caps)) {
+            const float step_cost =
+                (world.GetTile(nx, y + 1).midground == MidgroundType::kStairs)
+                    ? 0.90F
+                    : 1.35F;
+            out.push_back(Neighbor{GridPos{nx, y + 1}, step_cost});
         }
 
         // 3. Step or drop DOWN 1..3 blocks into open column nx.
         if (world.IsValidY(y + 1) &&
-            !IsSolidOpaque(world.GetTile(nx, y).foreground) &&
+            !IsSolidOpaque(nb_feet.foreground) &&
             !IsSolidOpaque(world.GetTile(nx, y + 1).foreground)) {
             for (int drop = 1; drop <= 3; ++drop) {
                 const int ny = y - drop;
@@ -67,7 +89,7 @@ void CollectNeighbors(const World& world,
                 if (IsSolidOpaque(world.GetTile(nx, ny).foreground)) {
                     break;
                 }
-                if (IsStandableOrClimbable(world, nx, ny)) {
+                if (IsStandableOrClimbable(world, nx, ny, caps)) {
                     out.push_back(Neighbor{GridPos{nx, ny},
                                            1.0F + 0.35F * static_cast<float>(drop)});
                     break;
@@ -76,18 +98,56 @@ void CollectNeighbors(const World& world,
         }
     }
 
-    // 4. Bare-backwall vertical climb UP.
-    if (IsStandableOrClimbable(world, x, y + 1) &&
-        (world.GetTile(x, y).backwall != BlockType::kAir ||
-         world.GetTile(x, y + 1).backwall != BlockType::kAir)) {
-        out.push_back(Neighbor{GridPos{x, y + 1}, 1.60F});
+    // 4. Vertical climb / Elevator / Jetpack UP.
+    if (IsStandableOrClimbable(world, x, y + 1, caps)) {
+        const Tile up_tile = world.GetTile(x, y + 1);
+        const bool is_powered_elev =
+            (cur_feet.midground == MidgroundType::kElevatorShaft ||
+             up_tile.midground == MidgroundType::kElevatorShaft) &&
+            caps.power != nullptr &&
+            (caps.power->IsTilePowered(world, x, y) ||
+             caps.power->IsTilePowered(world, x, y + 1));
+        const bool is_climbable_struct =
+            IsClimbableMidground(cur_feet.midground) ||
+            IsClimbableMidground(up_tile.midground);
+        const bool has_backwall =
+            (cur_feet.backwall != BlockType::kAir ||
+             up_tile.backwall != BlockType::kAir);
+        if (is_powered_elev) {
+            out.push_back(Neighbor{GridPos{x, y + 1}, 0.25F});
+        } else if (is_climbable_struct) {
+            out.push_back(Neighbor{GridPos{x, y + 1}, 0.85F});
+        } else if (caps.has_jetpack) {
+            out.push_back(Neighbor{GridPos{x, y + 1}, 0.75F});
+        } else if (has_backwall) {
+            out.push_back(Neighbor{GridPos{x, y + 1}, 1.60F});
+        }
     }
 
-    // 5. Bare-backwall vertical climb DOWN.
-    if (IsStandableOrClimbable(world, x, y - 1) &&
-        (world.GetTile(x, y).backwall != BlockType::kAir ||
-         world.GetTile(x, y - 1).backwall != BlockType::kAir)) {
-        out.push_back(Neighbor{GridPos{x, y - 1}, 1.50F});
+    // 5. Vertical climb / Elevator / Jetpack DOWN.
+    if (IsStandableOrClimbable(world, x, y - 1, caps)) {
+        const Tile down_tile = world.GetTile(x, y - 1);
+        const bool is_powered_elev =
+            (cur_feet.midground == MidgroundType::kElevatorShaft ||
+             down_tile.midground == MidgroundType::kElevatorShaft) &&
+            caps.power != nullptr &&
+            (caps.power->IsTilePowered(world, x, y) ||
+             caps.power->IsTilePowered(world, x, y - 1));
+        const bool is_climbable_struct =
+            IsClimbableMidground(cur_feet.midground) ||
+            IsClimbableMidground(down_tile.midground);
+        const bool has_backwall =
+            (cur_feet.backwall != BlockType::kAir ||
+             down_tile.backwall != BlockType::kAir);
+        if (is_powered_elev) {
+            out.push_back(Neighbor{GridPos{x, y - 1}, 0.25F});
+        } else if (is_climbable_struct) {
+            out.push_back(Neighbor{GridPos{x, y - 1}, 0.85F});
+        } else if (caps.has_jetpack) {
+            out.push_back(Neighbor{GridPos{x, y - 1}, 0.75F});
+        } else if (has_backwall) {
+            out.push_back(Neighbor{GridPos{x, y - 1}, 1.50F});
+        }
     }
 }
 
@@ -95,6 +155,7 @@ template <typename IsGoalFn, typename HeuristicFn>
 PathResult RunAStar(const World& world,
                     GridPos start,
                     int max_expansions,
+                    const TraversalCapabilities& caps,
                     IsGoalFn&& is_goal,
                     HeuristicFn&& heuristic) {
     PathResult result;
@@ -147,7 +208,7 @@ PathResult RunAStar(const World& world,
         }
 
         ++expansions;
-        CollectNeighbors(world, current_node.pos, neighbors);
+        CollectNeighbors(world, current_node.pos, caps, neighbors);
         for (const Neighbor& next : neighbors) {
             const float tentative_g = current_g + next.cost;
             const std::uint64_t next_key = PackPos(next.pos.x, next.pos.y);
@@ -178,7 +239,10 @@ int WrappedDeltaX(int from_x, int to_x, int world_width) noexcept {
     return delta;
 }
 
-bool IsStandableOrClimbable(const World& world, int x, int y) noexcept {
+bool IsStandableOrClimbable(const World& world,
+                            int x,
+                            int y,
+                            const TraversalCapabilities& caps) noexcept {
     if (!world.IsValidY(y) || !world.IsValidY(y + 1)) {
         return false;
     }
@@ -187,8 +251,26 @@ bool IsStandableOrClimbable(const World& world, int x, int y) noexcept {
     if (IsSolidOpaque(feet.foreground) || IsSolidOpaque(head.foreground)) {
         return false;
     }
-    if (y > 0 && IsSolidOpaque(world.GetTile(x, y - 1).foreground)) {
+    if (caps.has_jetpack) {
         return true;
+    }
+    if (caps.has_boat && feet.foreground == BlockType::kWater &&
+        !IsSolidOpaque(head.foreground)) {
+        return true;
+    }
+    if (IsClimbableMidground(feet.midground) ||
+        IsClimbableMidground(head.midground) ||
+        feet.midground == MidgroundType::kRail ||
+        feet.midground == MidgroundType::kTrainStation) {
+        return true;
+    }
+    if (y > 0) {
+        const Tile below = world.GetTile(x, y - 1);
+        if (IsSolidOpaque(below.foreground) ||
+            below.midground == MidgroundType::kTrapdoor ||
+            below.midground == MidgroundType::kStairs) {
+            return true;
+        }
     }
     return feet.backwall != BlockType::kAir || head.backwall != BlockType::kAir;
 }
@@ -214,15 +296,17 @@ bool IsWithinActionReach(const World& world,
 PathResult FindPath(const World& world,
                     GridPos start,
                     GridPos goal,
-                    int max_expansions) {
+                    int max_expansions,
+                    const TraversalCapabilities& caps) {
     goal.x = world.WrapX(goal.x);
-    if (!IsStandableOrClimbable(world, goal.x, goal.y)) {
+    if (!IsStandableOrClimbable(world, goal.x, goal.y, caps)) {
         return PathResult{};
     }
     return RunAStar(
         world,
         start,
         max_expansions,
+        caps,
         [&](GridPos pos) { return pos == goal; },
         [&](GridPos pos) {
             return static_cast<float>(
@@ -235,7 +319,8 @@ PathResult FindPathToInteract(const World& world,
                               GridPos start,
                               GridPos target,
                               bool avoid_overlap_for_place,
-                              int max_expansions) {
+                              int max_expansions,
+                              const TraversalCapabilities& caps) {
     target.x = world.WrapX(target.x);
     if (!world.IsValidY(target.y)) {
         return PathResult{};
@@ -244,6 +329,7 @@ PathResult FindPathToInteract(const World& world,
         world,
         start,
         max_expansions,
+        caps,
         [&](GridPos pos) {
             return IsWithinActionReach(
                 world, pos, target, avoid_overlap_for_place);

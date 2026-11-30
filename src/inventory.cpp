@@ -9,7 +9,7 @@ namespace {
 
 constexpr ItemInfo kUnknownItem{};
 
-const std::array<ItemInfo, 78> kItemTable = {{
+const std::array<ItemInfo, static_cast<std::size_t>(ItemId::kItemCount)> kItemTable = {{
     // kNone
     {"Bare Hand", "HAND", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.85F, 0.70F, 0.55F},
     // kDirt
@@ -59,7 +59,7 @@ const std::array<ItemInfo, 78> kItemTable = {{
     // kDodoFeather
     {"Feather", "FTHR", 99, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.90F, 0.86F, 0.94F},
     // kTimeCrystal
-    {"Time Crystal", "TC", 99, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.64F, 0.42F, 0.96F},
+    {"Time Crystal", "TC", 9999, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.64F, 0.42F, 0.96F},
     // kApple
     {"Apple", "APPL", 99, BlockType::kAir, MidgroundType::kNone, true, 22.0F, 6.0F, 0.0F, false, WearableSlot::kHead, 0.0F, 0.88F, 0.22F, 0.20F},
     // kCarrot
@@ -164,7 +164,124 @@ const std::array<ItemInfo, 78> kItemTable = {{
     {"South Pole Boots", "SPBT", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, true, WearableSlot::kFeet, 0.75F, 0.84F, 0.92F, 1.00F},
     // kSunsetSkirt
     {"Sunset Skirt", "SSSK", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, true, WearableSlot::kLegs, 0.25F, 0.92F, 0.34F, 0.62F},
+    // kSteelIngot
+    {"Steel Ingot", "STEL", 99, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.56F, 0.62F, 0.70F},
+    // kCarbonFiber
+    {"Carbon Fiber", "CARB", 99, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.20F, 0.22F, 0.26F},
+    // kOil
+    {"Crude Oil", "OIL", 99, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.14F, 0.14F, 0.16F},
+    // kJetpackFuel
+    {"Jetpack Fuel", "FUEL", 99, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.94F, 0.58F, 0.18F},
+    // kPigmentRed
+    {"Red Pigment", "RPIG", 99, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.88F, 0.22F, 0.18F},
+    // kPigmentBlue
+    {"Blue Pigment", "BPIG", 99, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.20F, 0.42F, 0.92F},
+    // kPigmentYellow
+    {"Yellow Pigment", "YPIG", 99, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.96F, 0.82F, 0.18F},
+    // kTinBucket
+    {"Tin Bucket", "BCKT", 99, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.76F, 0.80F, 0.86F},
+    // kIronPickaxe
+    {"Iron Pickaxe", "IPK", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.78F, 0.80F, 0.84F},
+    // kSteelPickaxe
+    {"Steel Pickaxe", "STPK", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.52F, 0.58F, 0.68F},
+    // kGoldPickaxe
+    {"Gold Pickaxe", "GPK", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.98F, 0.82F, 0.22F},
+    // kTitaniumPickaxe
+    {"Titanium Pickaxe", "TIPK", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.72F, 0.78F, 0.88F},
+    // kAmethystPickaxe
+    {"Amethyst Pick", "AMPK", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.76F, 0.38F, 0.94F},
+    // kSapphirePickaxe
+    {"Sapphire Pick", "SAPK", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.24F, 0.50F, 0.98F},
+    // kEmeraldPickaxe
+    {"Emerald Pick", "EMPK", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.20F, 0.88F, 0.44F},
+    // kRubyPickaxe
+    {"Ruby Pickaxe", "RBPK", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.96F, 0.20F, 0.28F},
+    // kDiamondPickaxe
+    {"Diamond Pick", "DMPK", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.78F, 0.96F, 1.00F},
+    // kIronHelmet
+    {"Iron Helmet", "IHL", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, true, WearableSlot::kHead, 0.25F, 0.76F, 0.78F, 0.84F},
+    // kIceArmor
+    {"Ice Armor", "ICEA", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, true, WearableSlot::kTorso, -0.50F, 0.62F, 0.90F, 1.00F},
+    // kTitaniumArmor
+    {"Titanium Armor", "TIAR", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, true, WearableSlot::kTorso, 0.60F, 0.66F, 0.74F, 0.86F},
+    // kTinFoilHat
+    {"Tin Foil Hat", "TFHA", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, true, WearableSlot::kHead, 0.15F, 0.86F, 0.90F, 0.96F},
+    // kJetpack
+    {"Jetpack", "JETP", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, true, WearableSlot::kTorso, 0.20F, 0.88F, 0.38F, 0.20F},
+    // kBoat
+    {"Wooden Boat", "BOAT", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.64F, 0.42F, 0.22F},
+    // kRailHandcar
+    {"Rail Handcar", "HCAR", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.74F, 0.48F, 0.26F},
+    // kSteamLocomotive
+    {"Locomotive", "LOCO", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.26F, 0.28F, 0.34F},
+    // kPaintBucket
+    {"Paint Bucket", "PANT", 1, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.94F, 0.46F, 0.66F},
+    // kPaintStripper
+    {"Paint Stripper", "STRP", 99, BlockType::kAir, MidgroundType::kNone, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.82F, 0.88F, 0.92F},
+    // kTailorBench
+    {"Tailor Bench", "TAIL", 99, BlockType::kAir, MidgroundType::kTailorBench, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.76F, 0.56F, 0.44F},
+    // kDyeBench
+    {"Dye Bench", "DYEB", 99, BlockType::kAir, MidgroundType::kDyeBench, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.86F, 0.44F, 0.62F},
+    // kMixingBench
+    {"Mixing Bench", "MIXB", 99, BlockType::kAir, MidgroundType::kMixingBench, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.46F, 0.76F, 0.86F},
+    // kPress
+    {"Press", "PRSS", 99, BlockType::kAir, MidgroundType::kPress, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.58F, 0.58F, 0.64F},
+    // kBuildersBench
+    {"Builders Bench", "BLDB", 99, BlockType::kAir, MidgroundType::kBuildersBench, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.72F, 0.52F, 0.32F},
+    // kMetalworkBench
+    {"Metalwork", "MTLW", 99, BlockType::kAir, MidgroundType::kMetalworkBench, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.52F, 0.58F, 0.68F},
+    // kArmorBench
+    {"Armor Bench", "ARMB", 99, BlockType::kAir, MidgroundType::kArmorBench, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.64F, 0.68F, 0.76F},
+    // kTrainYard
+    {"Train Yard", "TRNY", 99, BlockType::kAir, MidgroundType::kTrainYard, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.62F, 0.40F, 0.24F},
+    // kRefinery
+    {"Refinery", "REFIN", 99, BlockType::kAir, MidgroundType::kRefinery, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.48F, 0.52F, 0.58F},
+    // kElectricSluice
+    {"Elec Sluice", "SLUC", 99, BlockType::kAir, MidgroundType::kElectricSluice, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.44F, 0.72F, 0.88F},
+    // kEggExtractor
+    {"Egg Extractor", "EGGX", 99, BlockType::kAir, MidgroundType::kEggExtractor, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.90F, 0.82F, 0.46F},
+    // kSteamGenerator
+    {"Steam Gen", "STGN", 99, BlockType::kAir, MidgroundType::kSteamGenerator, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.78F, 0.42F, 0.20F},
+    // kSolarPanel
+    {"Solar Panel", "SOLR", 99, BlockType::kAir, MidgroundType::kSolarPanel, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.20F, 0.46F, 0.86F},
+    // kFlywheel
+    {"Flywheel", "FLYW", 99, BlockType::kAir, MidgroundType::kFlywheel, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.84F, 0.66F, 0.30F},
+    // kCopperWire
+    {"Copper Wire", "WIRE", 99, BlockType::kAir, MidgroundType::kCopperWire, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.86F, 0.48F, 0.22F},
+    // kElevatorMotor
+    {"Elev Motor", "ELVM", 99, BlockType::kAir, MidgroundType::kElevatorMotor, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.56F, 0.62F, 0.74F},
+    // kLadder
+    {"Ladder", "LADR", 99, BlockType::kAir, MidgroundType::kLadder, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.72F, 0.50F, 0.26F},
+    // kStairs
+    {"Stairs", "STRS", 99, BlockType::kAir, MidgroundType::kStairs, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.64F, 0.44F, 0.24F},
+    // kWoodenDoor
+    {"Wooden Door", "WDR", 99, BlockType::kAir, MidgroundType::kWoodenDoor, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.66F, 0.42F, 0.20F},
+    // kIronDoor
+    {"Iron Door", "IDR", 99, BlockType::kAir, MidgroundType::kIronDoor, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.72F, 0.76F, 0.82F},
+    // kTrapdoor
+    {"Trapdoor", "TRPD", 99, BlockType::kAir, MidgroundType::kTrapdoor, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.62F, 0.40F, 0.22F},
+    // kElevatorShaft
+    {"Elev Shaft", "SHFT", 99, BlockType::kAir, MidgroundType::kElevatorShaft, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.48F, 0.54F, 0.62F},
+    // kRail
+    {"Rail", "RAIL", 99, BlockType::kAir, MidgroundType::kRail, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.54F, 0.56F, 0.60F},
+    // kTrainStation
+    {"Train Station", "TRNS", 99, BlockType::kAir, MidgroundType::kTrainStation, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.78F, 0.34F, 0.24F},
+    // kSafe
+    {"Safe", "SAFE", 99, BlockType::kAir, MidgroundType::kSafe, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.42F, 0.46F, 0.52F},
+    // kDisplayCabinet
+    {"Cabinet", "CABN", 99, BlockType::kAir, MidgroundType::kDisplayCabinet, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.72F, 0.86F, 0.94F},
+    // kFeederChest
+    {"Feeder Chest", "FEDR", 99, BlockType::kAir, MidgroundType::kFeederChest, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.76F, 0.54F, 0.26F},
+    // kPortalChest
+    {"Portal Chest", "PCHS", 99, BlockType::kAir, MidgroundType::kPortalChest, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.42F, 0.74F, 0.98F},
+    // kOwnershipSign
+    {"Owner Sign", "SIGN", 99, BlockType::kAir, MidgroundType::kOwnershipSign, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.84F, 0.66F, 0.36F},
+    // kGoldenBed
+    {"Golden Bed", "GBED", 99, BlockType::kAir, MidgroundType::kGoldenBed, false, 0, 0, 0, false, WearableSlot::kHead, 0.0F, 0.98F, 0.84F, 0.22F},
 }};
+
+static_assert(kItemTable.size() == static_cast<std::size_t>(ItemId::kItemCount),
+              "kItemTable must match ItemId enum count");
 
 }  // namespace
 
