@@ -96,35 +96,35 @@ void TestToolMatchEvaluation() {
     blockheads::Tile open_tile{};
 
     Expect(blockheads::EvaluateToolMatch(
-               blockheads::HeldItem::kFlintPickaxe, stone_tile, true) ==
+               blockheads::ItemId::kFlintPickaxe, stone_tile, true) ==
                blockheads::ToolMatch::kOptimal,
            "Pickaxe on stone should be Green (Optimal)");
     Expect(blockheads::EvaluateToolMatch(
-               blockheads::HeldItem::kFlintPickaxe, dirt_tile, true) ==
+               blockheads::ItemId::kFlintPickaxe, dirt_tile, true) ==
                blockheads::ToolMatch::kWrong,
            "Pickaxe on dirt should be Red (Wrong)");
     Expect(blockheads::EvaluateToolMatch(
-               blockheads::HeldItem::kFlintSpade, dirt_tile, true) ==
+               blockheads::ItemId::kFlintSpade, dirt_tile, true) ==
                blockheads::ToolMatch::kOptimal,
            "Spade on dirt should be Green (Optimal)");
     Expect(blockheads::EvaluateToolMatch(
-               blockheads::HeldItem::kFlintSpade, stone_tile, true) ==
+               blockheads::ItemId::kFlintSpade, stone_tile, true) ==
                blockheads::ToolMatch::kWrong,
            "Spade on stone should be Red (Wrong)");
     Expect(blockheads::EvaluateToolMatch(
-               blockheads::HeldItem::kHand, stone_tile, true) ==
+               blockheads::ItemId::kNone, stone_tile, true) ==
                blockheads::ToolMatch::kNeutral,
            "Bare hand on stone should be White (Neutral)");
     Expect(blockheads::EvaluateToolMatch(
-               blockheads::HeldItem::kFlintPickaxe, magma_tile, true) ==
+               blockheads::ItemId::kFlintPickaxe, magma_tile, true) ==
                blockheads::ToolMatch::kWrong,
            "Magma should always evaluate as Wrong/unmineable");
     Expect(blockheads::EvaluateToolMatch(
-               blockheads::HeldItem::kPlaceDirt, open_tile, false) ==
+               blockheads::ItemId::kDirt, open_tile, false) ==
                blockheads::ToolMatch::kNeutral,
            "Placing dirt on open tile should be Neutral");
     Expect(blockheads::EvaluateToolMatch(
-               blockheads::HeldItem::kPlaceDirt, stone_tile, true) ==
+               blockheads::ItemId::kDirt, stone_tile, true) ==
                blockheads::ToolMatch::kWrong,
            "Placing dirt on solid tile should be Wrong");
 }
@@ -136,6 +136,7 @@ void TestWorkerQueueMinePlaceAndCancel() {
 
     blockheads::Worker worker;
     worker.SpawnAt(world, 2, 11);
+    worker.Items().SelectPrimary(6);  // Empty hand slot
 
     // Queue move and cancel by clicking same tile.
     Expect(worker.QueueOrToggleTile(world, 4, 11, false),
@@ -146,7 +147,7 @@ void TestWorkerQueueMinePlaceAndCancel() {
     Expect(worker.Queue().empty(), "Queue should be empty after cancel");
 
     // Queue mining foreground stone at (6, 11) with pickaxe; backwall must stay.
-    worker.SetHeldItem(blockheads::HeldItem::kFlintPickaxe);
+    worker.Items().SelectPrimary(2);  // Flint Pickaxe
     Expect(worker.QueueOrToggleTile(world, 6, 11, true),
            "Queuing foreground stone mine should succeed");
     StepWorker(worker, world, 3.0F);
@@ -163,7 +164,7 @@ void TestWorkerQueueMinePlaceAndCancel() {
            "Mined backwall should become kAir");
 
     // Place dirt block next to worker at (8, 11), ensuring no overlap with feet.
-    worker.SetHeldItem(blockheads::HeldItem::kPlaceDirt);
+    worker.Items().SelectPrimary(4);  // Starter Dirt stack
     Expect(worker.QueueOrToggleTile(world, 8, 11, false),
            "Queuing foreground dirt placement should succeed");
     StepWorker(worker, world, 2.0F);

@@ -50,13 +50,13 @@ assets/                 # Textures/atlases, shaders, fonts, 3D models (Assimp), 
 * **Exploration Fog-of-War:** Unvisited chunks remain blackened on the map until explored; dug caves fall dark without local lights.
 * **Time & Sky:** 20-minute day/night cycle, sun/8-phase moon/stars, latitude-based celestial arcs, and parallax clouds.
 
-### Phase 4 — Core Survival & Early Crafting Loop *(Next)*
+### Phase 4 — Core Survival & Early Crafting Loop *(Done)*
 * **Inventory & Equipment:** 7-slot hotbar + 1 active hand slot (99 stack), expandable **Baskets** (4 sub-slots each, max 28), and 4 body wearable slots.
 * **Survival Simulation:** 5 core bars (Health, Happiness speed scaling, Hunger, Energy with Golden buffer, Environment), conditional Air bar, and Death Bar → item drop → Portal regeneration.
 * **Early Tech Tree:** Spawn **Portal** (starter Workbench warp), **Workbench Lv 1–2**, **Campfire**, **Tool Bench**, **Woodwork Bench**, **Craft Bench**, **Kiln**, **Furnace**, Wooden/Soft Beds, and universal **20× sleep/meditation fast-forward**.
 * **UI:** Top-left Blockhead portrait, Profile panel (stats + Meditate), bottom hotbar, and bench crafting popup with quantity slider and progress ring.
 
-### Phase 5 — Full World Generation, Biomes, Climate & Fluids
+### Phase 5 — Full World Generation, Biomes, Climate & Fluids *(Next)*
 * **World Gen Parity:** All 5 world sizes (`1/16×` to `16×`), 4 cardinal landmarks at 90° intervals with artifact wearables, undulating **Magma Core** (~25-block heat radius), caves, limestone/marble/sandstone/granite/basalt strata, all ores, 5 gem tiers, Golden Chests, and **Sky Islands**.
 * **Climate & Weather:** 4-day seasonal cycle, latitude/altitude/depth temperatures, Clear/Overcast/Rain/Snow weather, and freezing/overheating effects.
 * **Fluid Physics:** Volume-conserving finite water flow with partial tiles, ladder/lantern dislodging, Water + Magma → **Basalt**, and water ↔ **Ice** freezing/melting.

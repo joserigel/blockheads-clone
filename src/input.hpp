@@ -2,7 +2,7 @@
 #define BLOCKHEADS_SRC_INPUT_HPP_
 
 #include "camera.hpp"
-#include "worker.hpp"
+#include "inventory.hpp"
 
 struct GLFWwindow;
 
@@ -14,13 +14,22 @@ public:
     void Update(Camera& camera, float dt) noexcept;
 
     bool CursorNdc(float& out_ndc_x, float& out_ndc_y) const noexcept;
-    bool ConsumeLeftClickNdc(float& out_ndc_x, float& out_ndc_y) noexcept;
+    bool ConsumeLeftClick(float& out_px,
+                          float& out_py,
+                          float& out_ndc_x,
+                          float& out_ndc_y,
+                          int& out_win_w,
+                          int& out_win_h) noexcept;
     bool ConsumeRecenterRequest() noexcept;
     bool ConsumeFollowToggle() noexcept;
     bool ConsumeClearQueue() noexcept;
     bool ConsumeDayNightToggle() noexcept;
+    bool ConsumeProfileToggle() noexcept;
+    bool ConsumeEatRequest() noexcept;
+    bool ConsumeMeditateRequest() noexcept;
+    bool ConsumeSleepToggle() noexcept;
     bool IsTimeFastForwardHeld() const noexcept;
-    bool ConsumeSelectedItem(HeldItem& out_item) noexcept;
+    bool ConsumeHotbarSlot(int& out_slot) noexcept;
     bool DidManualPan() const noexcept;
 
 private:
@@ -56,10 +65,18 @@ private:
     bool clear_queue_requested_ = false;
     bool day_night_key_was_down_ = false;
     bool day_night_toggle_requested_ = false;
+    bool profile_key_was_down_ = false;
+    bool profile_toggle_requested_ = false;
+    bool eat_key_was_down_ = false;
+    bool eat_requested_ = false;
+    bool meditate_key_was_down_ = false;
+    bool meditate_requested_ = false;
+    bool sleep_key_was_down_ = false;
+    bool sleep_toggle_requested_ = false;
     bool time_fast_forward_held_ = false;
 
-    bool selected_item_pending_ = false;
-    HeldItem selected_item_ = HeldItem::kHand;
+    bool hotbar_slot_pending_ = false;
+    int selected_hotbar_slot_ = 0;
     bool did_manual_pan_ = false;
 };
 

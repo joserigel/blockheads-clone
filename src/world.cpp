@@ -31,6 +31,7 @@ void World::Initialize(const WorldConfig& config) {
     chunk_count_x_ = config_.width / kChunkSize;
     chunk_count_y_ = config_.height / kChunkSize;
     chunks_.clear();
+    station_levels_.clear();
     ++world_revision_;
 
     if (chunk_count_x_ * chunk_count_y_ <= kEagerGenerationChunkLimit) {
@@ -136,8 +137,31 @@ void World::SetMidground(int x, int y, MidgroundType type) {
         return;
     }
     tile.midground = type;
+    if (type == MidgroundType::kNone) {
+        station_levels_.erase(PackChunkKey(wx, y));
+    }
     ++chunk.revision;
     ++world_revision_;
+}
+
+int World::GetStationLevel(int x, int y) const noexcept {
+    if (!IsValidY(y) || config_.width <= 0) {
+        return 1;
+    }
+    const int wx = WrapX(x);
+    const auto it = station_levels_.find(PackChunkKey(wx, y));
+    if (it == station_levels_.end()) {
+        return 1;
+    }
+    return it->second;
+}
+
+void World::SetStationLevel(int x, int y, int level) {
+    if (!IsValidY(y) || config_.width <= 0) {
+        return;
+    }
+    const int wx = WrapX(x);
+    station_levels_[PackChunkKey(wx, y)] = std::max(1, level);
 }
 
 void World::SetBackwall(int x, int y, BlockType type) {
@@ -455,6 +479,20 @@ SpawnLocation World::FindDrySpawn() const noexcept {
 
     return SpawnLocation{
         0, std::clamp(SurfaceHeightAt(0) + 1, 0, config_.height - 2)};
+}
+
+SpawnLocation World::PlaceSpawnPortal(SpawnLocation spawn) {
+    int px = WrapX(spawn.x);
+    const int py = std::clamp(spawn.y, 1, std::max(1, config_.height - 2));
+    const int left_x = WrapX(spawn.x - 1);
+    if (!IsSolidOpaque(GetTile(left_x, py).foreground) &&
+        IsSolidOpaque(GetTile(left_x, py - 1).foreground)) {
+        px = left_x;
+    }
+    SetMidground(px, py, MidgroundType::kPortal);
+    SetStationLevel(px, py, 1);
+    UpdateLightingRegion(*this, px, py, 18);
+    return SpawnLocation{px, py};
 }
 
 std::uint64_t World::Revision() const noexcept {

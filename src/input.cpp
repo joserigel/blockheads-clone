@@ -16,6 +16,13 @@ bool IsAnyKeyPressed(GLFWwindow* window, int primary, int secondary) noexcept {
            glfwGetKey(window, secondary) == GLFW_PRESS;
 }
 
+bool PollEdgeTrigger(GLFWwindow* window, int key, bool& was_down) noexcept {
+    const bool down = (glfwGetKey(window, key) == GLFW_PRESS);
+    const bool triggered = down && !was_down;
+    was_down = down;
+    return triggered;
+}
+
 }  // namespace
 
 void Input::Attach(GLFWwindow* window) noexcept {
@@ -44,12 +51,9 @@ void Input::Update(Camera& camera, float dt) noexcept {
     }
     recenter_key_was_down_ = recenter_down;
 
-    const bool follow_down = (glfwGetKey(window_, GLFW_KEY_F) == GLFW_PRESS);
-    if (follow_down && !follow_key_was_down_) {
+    if (PollEdgeTrigger(window_, GLFW_KEY_F, follow_key_was_down_)) {
         follow_toggle_requested_ = true;
     }
-    follow_key_was_down_ = follow_down;
-
     const bool clear_down =
         IsAnyKeyPressed(window_, GLFW_KEY_X, GLFW_KEY_BACKSPACE);
     if (clear_down && !clear_key_was_down_) {
@@ -57,28 +61,38 @@ void Input::Update(Camera& camera, float dt) noexcept {
     }
     clear_key_was_down_ = clear_down;
 
-    const bool day_night_down = (glfwGetKey(window_, GLFW_KEY_N) == GLFW_PRESS);
-    if (day_night_down && !day_night_key_was_down_) {
+    if (PollEdgeTrigger(window_, GLFW_KEY_N, day_night_key_was_down_)) {
         day_night_toggle_requested_ = true;
     }
-    day_night_key_was_down_ = day_night_down;
+    if (PollEdgeTrigger(window_, GLFW_KEY_P, profile_key_was_down_)) {
+        profile_toggle_requested_ = true;
+    }
+    if (PollEdgeTrigger(window_, GLFW_KEY_E, eat_key_was_down_)) {
+        eat_requested_ = true;
+    }
+    if (PollEdgeTrigger(window_, GLFW_KEY_M, meditate_key_was_down_)) {
+        meditate_requested_ = true;
+    }
+    if (PollEdgeTrigger(window_, GLFW_KEY_Z, sleep_key_was_down_)) {
+        sleep_toggle_requested_ = true;
+    }
 
     time_fast_forward_held_ = (glfwGetKey(window_, GLFW_KEY_T) == GLFW_PRESS);
 
-    constexpr std::array<std::pair<int, HeldItem>, 8> kHotbarKeys = {{
-        {GLFW_KEY_1, HeldItem::kHand},
-        {GLFW_KEY_2, HeldItem::kFlintPickaxe},
-        {GLFW_KEY_3, HeldItem::kFlintSpade},
-        {GLFW_KEY_4, HeldItem::kPlaceDirt},
-        {GLFW_KEY_5, HeldItem::kPlaceStone},
-        {GLFW_KEY_6, HeldItem::kPlaceGlass},
-        {GLFW_KEY_7, HeldItem::kPlaceTorch},
-        {GLFW_KEY_8, HeldItem::kPlacePlatform},
+    constexpr std::array<int, kPrimarySlotCount> kSlotKeys = {{
+        GLFW_KEY_1,
+        GLFW_KEY_2,
+        GLFW_KEY_3,
+        GLFW_KEY_4,
+        GLFW_KEY_5,
+        GLFW_KEY_6,
+        GLFW_KEY_7,
     }};
-    for (const auto& [key, item] : kHotbarKeys) {
-        if (glfwGetKey(window_, key) == GLFW_PRESS) {
-            selected_item_ = item;
-            selected_item_pending_ = true;
+    for (int i = 0; i < kPrimarySlotCount; ++i) {
+        if (glfwGetKey(window_, kSlotKeys[static_cast<std::size_t>(i)]) ==
+            GLFW_PRESS) {
+            selected_hotbar_slot_ = i;
+            hotbar_slot_pending_ = true;
         }
     }
 
@@ -193,48 +207,80 @@ bool Input::CursorNdc(float& out_ndc_x, float& out_ndc_y) const noexcept {
     return WindowPixelToNdc(cursor_x, cursor_y, out_ndc_x, out_ndc_y);
 }
 
-bool Input::ConsumeLeftClickNdc(float& out_ndc_x, float& out_ndc_y) noexcept {
-    if (!pending_left_click_) {
+bool Input::ConsumeLeftClick(float& out_px,
+                             float& out_py,
+                             float& out_ndc_x,
+                             float& out_ndc_y,
+                             int& out_win_w,
+                             int& out_win_h) noexcept {
+    if (!pending_left_click_ || window_ == nullptr) {
         return false;
     }
     pending_left_click_ = false;
+    glfwGetWindowSize(window_, &out_win_w, &out_win_h);
+    out_px = static_cast<float>(click_x_);
+    out_py = static_cast<float>(click_y_);
     return WindowPixelToNdc(click_x_, click_y_, out_ndc_x, out_ndc_y);
 }
 
 bool Input::ConsumeRecenterRequest() noexcept {
-    const bool requested = recenter_requested_;
+    const bool r = recenter_requested_;
     recenter_requested_ = false;
-    return requested;
+    return r;
 }
 
 bool Input::ConsumeFollowToggle() noexcept {
-    const bool requested = follow_toggle_requested_;
+    const bool r = follow_toggle_requested_;
     follow_toggle_requested_ = false;
-    return requested;
+    return r;
 }
 
 bool Input::ConsumeClearQueue() noexcept {
-    const bool requested = clear_queue_requested_;
+    const bool r = clear_queue_requested_;
     clear_queue_requested_ = false;
-    return requested;
+    return r;
 }
 
 bool Input::ConsumeDayNightToggle() noexcept {
-    const bool requested = day_night_toggle_requested_;
+    const bool r = day_night_toggle_requested_;
     day_night_toggle_requested_ = false;
-    return requested;
+    return r;
+}
+
+bool Input::ConsumeProfileToggle() noexcept {
+    const bool r = profile_toggle_requested_;
+    profile_toggle_requested_ = false;
+    return r;
+}
+
+bool Input::ConsumeEatRequest() noexcept {
+    const bool r = eat_requested_;
+    eat_requested_ = false;
+    return r;
+}
+
+bool Input::ConsumeMeditateRequest() noexcept {
+    const bool r = meditate_requested_;
+    meditate_requested_ = false;
+    return r;
+}
+
+bool Input::ConsumeSleepToggle() noexcept {
+    const bool r = sleep_toggle_requested_;
+    sleep_toggle_requested_ = false;
+    return r;
 }
 
 bool Input::IsTimeFastForwardHeld() const noexcept {
     return time_fast_forward_held_;
 }
 
-bool Input::ConsumeSelectedItem(HeldItem& out_item) noexcept {
-    if (!selected_item_pending_) {
+bool Input::ConsumeHotbarSlot(int& out_slot) noexcept {
+    if (!hotbar_slot_pending_) {
         return false;
     }
-    selected_item_pending_ = false;
-    out_item = selected_item_;
+    hotbar_slot_pending_ = false;
+    out_slot = selected_hotbar_slot_;
     return true;
 }
 

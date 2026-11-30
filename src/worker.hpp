@@ -1,7 +1,10 @@
 #ifndef BLOCKHEADS_SRC_WORKER_HPP_
 #define BLOCKHEADS_SRC_WORKER_HPP_
 
+#include "crafting.hpp"
+#include "inventory.hpp"
 #include "pathfinder.hpp"
+#include "survival.hpp"
 #include "world.hpp"
 
 #include <cstdint>
@@ -9,17 +12,6 @@
 #include <vector>
 
 namespace blockheads {
-
-enum class HeldItem : std::uint8_t {
-    kHand = 0,
-    kFlintPickaxe,
-    kFlintSpade,
-    kPlaceDirt,
-    kPlaceStone,
-    kPlaceGlass,
-    kPlaceTorch,
-    kPlacePlatform,
-};
 
 enum class ToolMatch : std::uint8_t {
     kOptimal = 0,
@@ -33,6 +25,8 @@ enum class ActionType : std::uint8_t {
     kMineBackwall,
     kPlaceForeground,
     kPlaceMidground,
+    kCraft,
+    kSleep,
 };
 
 struct QueuedAction {
@@ -41,35 +35,53 @@ struct QueuedAction {
     int y = 0;
     BlockType place_block = BlockType::kAir;
     MidgroundType place_midground = MidgroundType::kNone;
-    HeldItem item = HeldItem::kHand;
+    ItemId item = ItemId::kNone;
+    Recipe craft_recipe{};
+    int craft_remaining = 1;
+    RestMode target_rest = RestMode::kSleepingFloor;
 };
 
-const char* HeldItemName(HeldItem item) noexcept;
-
-ToolMatch EvaluateToolMatch(HeldItem item,
+ToolMatch EvaluateToolMatch(ItemId item,
                             Tile target_tile,
                             bool hit_foreground,
                             bool backwall_exposed = true) noexcept;
 
-float ComputeMineDuration(HeldItem item, BlockType target) noexcept;
+float ComputeMineDuration(ItemId item, BlockType target) noexcept;
 
 class Worker {
 public:
     void Initialize() noexcept;
     void SpawnAt(const World& world, int x, int y) noexcept;
+    void SetPortalLocation(SpawnLocation portal) noexcept;
     bool IsInitialized() const noexcept;
 
-    void SetHeldItem(HeldItem item) noexcept;
-    HeldItem ActiveItem() const noexcept;
+    void SetConsumeInventory(bool enabled) noexcept;
 
-    // Appends a contextual action for (x, y), or cancels it if already queued.
-    // Returns true if queued, false if cancelled or ignored.
+    Inventory& Items() noexcept;
+    const Inventory& Items() const noexcept;
+    SurvivalStats& Survival() noexcept;
+    const SurvivalStats& Survival() const noexcept;
+
     bool QueueOrToggleTile(const World& world,
                            int x,
                            int y,
                            bool hit_foreground);
+    bool QueueCraft(const World& world,
+                    int station_x,
+                    int station_y,
+                    const Recipe& recipe,
+                    int quantity = 1);
+    bool QueueSleepAt(const World& world, int x, int y, RestMode mode);
+
+    void StartSleepOnFloor() noexcept;
+    void StartMeditate() noexcept;
+    void WakeUp() noexcept;
+    bool EatItem(ItemId food_id) noexcept;
+    bool EatFirstAvailableFood() noexcept;
+    bool IsRestingOrMeditating() const noexcept;
+
     void ClearQueue() noexcept;
-    void Update(World& world, float dt);
+    void Update(World& world, float dt, bool is_night = false);
 
     float PosX() const noexcept;
     float PosY() const noexcept;
@@ -90,14 +102,27 @@ public:
 
 private:
     bool TryStartFrontAction(const World& world);
-    void ExecuteCompletedAction(World& world, const QueuedAction& action);
+    void ExecuteCompletedAction(World& world, QueuedAction& action);
+    void GrantMineDrops(const World& world,
+                        int x,
+                        int y,
+                        BlockType block,
+                        MidgroundType midground,
+                        ItemId tool);
+    SurvivalContext BuildSurvivalContext(const World& world,
+                                         bool is_night) const noexcept;
 
     bool initialized_ = false;
-    HeldItem held_item_ = HeldItem::kHand;
+    bool consume_inventory_ = true;
+    Inventory inventory_;
+    SurvivalStats survival_;
+    SpawnLocation portal_spawn_{};
+
     float pos_x_ = 0.5F;
     float pos_y_ = 0.0F;
     int facing_dir_ = 1;
     float anim_time_ = 0.0F;
+    std::uint32_t rng_state_ = 0x12345678U;
 
     std::deque<QueuedAction> queue_;
     std::vector<GridPos> current_path_;

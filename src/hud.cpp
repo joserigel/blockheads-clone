@@ -1,0 +1,635 @@
+#include "hud.hpp"
+
+#include "texture_atlas.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+namespace blockheads {
+
+namespace {
+
+struct Rect {
+    float x = 0.0F;
+    float y = 0.0F;
+    float w = 0.0F;
+    float h = 0.0F;
+
+    bool Contains(float px, float py) const noexcept {
+        return px >= x && px <= x + w && py >= y && py <= y + h;
+    }
+};
+
+struct ColorRgba {
+    float r = 1.0F;
+    float g = 1.0F;
+    float b = 1.0F;
+    float a = 1.0F;
+};
+
+struct Glyph5x7 {
+    char ch;
+    std::array<std::uint8_t, 7> rows;
+};
+
+// Minimal 5x7 uppercase/digit/symbol bitmap font for zero-dependency OpenGL HUD text.
+constexpr std::array<Glyph5x7, 48> kFont = {{
+    {'A', {0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11}},
+    {'B', {0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E}},
+    {'C', {0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E}},
+    {'D', {0x1C, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1C}},
+    {'E', {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F}},
+    {'F', {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10}},
+    {'G', {0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F}},
+    {'H', {0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11}},
+    {'I', {0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E}},
+    {'J', {0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0C}},
+    {'K', {0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11}},
+    {'L', {0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F}},
+    {'M', {0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11}},
+    {'N', {0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11}},
+    {'O', {0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E}},
+    {'P', {0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10}},
+    {'Q', {0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D}},
+    {'R', {0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11}},
+    {'S', {0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E}},
+    {'T', {0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04}},
+    {'U', {0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E}},
+    {'V', {0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04}},
+    {'W', {0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11}},
+    {'X', {0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11}},
+    {'Y', {0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04}},
+    {'Z', {0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F}},
+    {'0', {0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E}},
+    {'1', {0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E}},
+    {'2', {0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F}},
+    {'3', {0x1E, 0x01, 0x01, 0x0E, 0x01, 0x01, 0x1E}},
+    {'4', {0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02}},
+    {'5', {0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E}},
+    {'6', {0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E}},
+    {'7', {0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08}},
+    {'8', {0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E}},
+    {'9', {0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C}},
+    {' ', {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}},
+    {':', {0x00, 0x04, 0x04, 0x00, 0x04, 0x04, 0x00}},
+    {'.', {0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C}},
+    {'-', {0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00}},
+    {'+', {0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00}},
+    {'/', {0x01, 0x02, 0x02, 0x04, 0x08, 0x08, 0x10}},
+    {'!', {0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04}},
+    {'(', {0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02}},
+    {')', {0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08}},
+    {'%', {0x18, 0x19, 0x02, 0x04, 0x08, 0x13, 0x03}},
+    {'[', {0x0E, 0x08, 0x08, 0x08, 0x08, 0x08, 0x0E}},
+    {']', {0x0E, 0x02, 0x02, 0x02, 0x02, 0x02, 0x0E}},
+}};
+
+const std::array<std::uint8_t, 7>* FindGlyph(char raw) noexcept {
+    const char ch = static_cast<char>(std::toupper(static_cast<unsigned char>(raw)));
+    for (const Glyph5x7& g : kFont) {
+        if (g.ch == ch) {
+            return &g.rows;
+        }
+    }
+    return nullptr;
+}
+
+void AppendRect(std::vector<BlockVertex>& out,
+                Rect r,
+                ColorRgba color,
+                UvRect uv = GetAtlasUv(AtlasTile::kWhite)) {
+    const BlockVertex v0{r.x, r.y, 0.0F, color.r, color.g, color.b, color.a, uv.u0, uv.v1, -1.0F, 0.0F};
+    const BlockVertex v1{r.x, r.y + r.h, 0.0F, color.r, color.g, color.b, color.a, uv.u0, uv.v0, -1.0F, 0.0F};
+    const BlockVertex v2{r.x + r.w, r.y + r.h, 0.0F, color.r, color.g, color.b, color.a, uv.u1, uv.v0, -1.0F, 0.0F};
+    const BlockVertex v3{r.x + r.w, r.y, 0.0F, color.r, color.g, color.b, color.a, uv.u1, uv.v1, -1.0F, 0.0F};
+    out.push_back(v0);
+    out.push_back(v1);
+    out.push_back(v2);
+    out.push_back(v0);
+    out.push_back(v2);
+    out.push_back(v3);
+}
+
+void AppendPanel(std::vector<BlockVertex>& out,
+                 Rect r,
+                 ColorRgba bg,
+                 ColorRgba border,
+                 float bw = 2.0F) {
+    AppendRect(out, r, bg);
+    AppendRect(out, Rect{r.x, r.y, r.w, bw}, border);
+    AppendRect(out, Rect{r.x, r.y + r.h - bw, r.w, bw}, border);
+    AppendRect(out, Rect{r.x, r.y, bw, r.h}, border);
+    AppendRect(out, Rect{r.x + r.w - bw, r.y, bw, r.h}, border);
+}
+
+void AppendText(std::vector<BlockVertex>& out,
+                float x,
+                float y,
+                float scale,
+                const char* text,
+                ColorRgba color) {
+    if (text == nullptr) {
+        return;
+    }
+    float cursor_x = x;
+    for (const char* p = text; *p != '\0'; ++p) {
+        const auto* rows = FindGlyph(*p);
+        if (rows != nullptr) {
+            for (int ry = 0; ry < 7; ++ry) {
+                const std::uint8_t bits = (*rows)[static_cast<std::size_t>(ry)];
+                for (int rx = 0; rx < 5; ++rx) {
+                    if ((bits & (1U << (4 - rx))) != 0U) {
+                        AppendRect(
+                            out,
+                            Rect{cursor_x + static_cast<float>(rx) * scale,
+                                 y + static_cast<float>(ry) * scale,
+                                 scale,
+                                 scale},
+                            color);
+                    }
+                }
+            }
+        }
+        cursor_x += 6.0F * scale;
+    }
+}
+
+void AppendProgressBar(std::vector<BlockVertex>& out,
+                       Rect r,
+                       float value_0_to_100,
+                       ColorRgba fill_color,
+                       ColorRgba bg_color = ColorRgba{0.10F, 0.12F, 0.16F, 0.90F}) {
+    AppendPanel(out, r, bg_color, ColorRgba{0.28F, 0.34F, 0.44F, 1.0F}, 1.0F);
+    const float pct = std::clamp(value_0_to_100 / 100.0F, 0.0F, 1.0F);
+    if (pct > 0.0F) {
+        AppendRect(
+            out,
+            Rect{r.x + 1.0F, r.y + 1.0F, (r.w - 2.0F) * pct, r.h - 2.0F},
+            fill_color);
+    }
+}
+
+Rect PortraitRect() noexcept {
+    return Rect{12.0F, 12.0F, 154.0F, 52.0F};
+}
+
+Rect HotbarSlotRect(int win_w, int win_h, int index) noexcept {
+    constexpr float kSlot = 46.0F;
+    constexpr float kGap = 6.0F;
+    const float total_w = kPrimarySlotCount * kSlot + (kPrimarySlotCount - 1) * kGap;
+    const float start_x = (static_cast<float>(win_w) - total_w) * 0.5F;
+    const float y = static_cast<float>(win_h) - kSlot - 12.0F;
+    return Rect{start_x + static_cast<float>(index) * (kSlot + kGap),
+                y,
+                kSlot,
+                kSlot};
+}
+
+Rect BasketSubSlotRect(int win_w, int win_h, int primary_idx, int sub_idx) noexcept {
+    const Rect parent = HotbarSlotRect(win_w, win_h, primary_idx);
+    constexpr float kSub = 38.0F;
+    constexpr float kGap = 4.0F;
+    const float total_w = kBasketSubSlotCount * kSub + (kBasketSubSlotCount - 1) * kGap;
+    const float start_x =
+        std::clamp(parent.x + (parent.w - total_w) * 0.5F,
+                   10.0F,
+                   std::max(10.0F, static_cast<float>(win_w) - total_w - 10.0F));
+    return Rect{start_x + static_cast<float>(sub_idx) * (kSub + kGap),
+                parent.y - kSub - 10.0F,
+                kSub,
+                kSub};
+}
+
+struct ProfileLayout {
+    Rect panel{12.0F, 72.0F, 240.0F, 224.0F};
+    Rect eat_btn{22.0F, 220.0F, 66.0F, 24.0F};
+    Rect sleep_btn{96.0F, 220.0F, 68.0F, 24.0F};
+    Rect med_btn{172.0F, 220.0F, 70.0F, 24.0F};
+    Rect wake_btn{22.0F, 252.0F, 220.0F, 24.0F};
+};
+
+struct StationLayout {
+    Rect panel{};
+    Rect close_btn{};
+    Rect minus_btn{};
+    Rect plus_btn{};
+    Rect craft_btn{};
+};
+
+StationLayout ComputeStationLayout(int win_w, int win_h) noexcept {
+    StationLayout s;
+    const float pw = 320.0F;
+    const float ph = 290.0F;
+    s.panel = Rect{(static_cast<float>(win_w) - pw) * 0.5F,
+                   std::max(70.0F, (static_cast<float>(win_h) - ph) * 0.42F),
+                   pw,
+                   ph};
+    s.close_btn = Rect{s.panel.x + pw - 28.0F, s.panel.y + 8.0F, 20.0F, 20.0F};
+    s.minus_btn = Rect{s.panel.x + 14.0F, s.panel.y + ph - 36.0F, 28.0F, 24.0F};
+    s.plus_btn = Rect{s.panel.x + 92.0F, s.panel.y + ph - 36.0F, 28.0F, 24.0F};
+    s.craft_btn = Rect{s.panel.x + 132.0F, s.panel.y + ph - 36.0F, 174.0F, 24.0F};
+    return s;
+}
+
+Rect StationRecipeRowRect(const StationLayout& s, int row) noexcept {
+    return Rect{s.panel.x + 12.0F,
+                s.panel.y + 38.0F + static_cast<float>(row) * 32.0F,
+                s.panel.w - 24.0F,
+                28.0F};
+}
+
+void DrawItemSlot(std::vector<BlockVertex>& out,
+                  Rect r,
+                  const ItemStack& stack,
+                  bool selected,
+                  int badge_number = -1) {
+    const ColorRgba bg{0.10F, 0.13F, 0.20F, 0.88F};
+    const ColorRgba border =
+        selected ? ColorRgba{0.98F, 0.84F, 0.24F, 1.0F}
+                 : ColorRgba{0.34F, 0.42F, 0.56F, 1.0F};
+    AppendPanel(out, r, bg, border, selected ? 2.5F : 1.5F);
+
+    if (badge_number >= 1) {
+        char num[2] = {static_cast<char>('0' + badge_number), '\0'};
+        AppendText(out, r.x + 4.0F, r.y + 4.0F, 1.3F, num,
+                   ColorRgba{0.62F, 0.70F, 0.84F, 0.9F});
+    }
+
+    if (!stack.Empty()) {
+        const ItemInfo& info = GetItemInfo(stack.id);
+        const Rect swatch{r.x + 9.0F, r.y + 9.0F, r.w - 18.0F, r.h - 22.0F};
+        AppendRect(out, swatch,
+                   ColorRgba{info.icon_r, info.icon_g, info.icon_b, 1.0F});
+        AppendText(out, r.x + 5.0F, r.y + r.h - 12.0F, 1.25F, info.short_name,
+                   ColorRgba{0.96F, 0.98F, 1.0F, 1.0F});
+        if (stack.count > 1) {
+            char count_buf[8];
+            std::snprintf(count_buf, sizeof(count_buf), "%d", stack.count);
+            AppendText(out, r.x + r.w - 16.0F, r.y + 4.0F, 1.4F, count_buf,
+                       ColorRgba{1.0F, 0.94F, 0.60F, 1.0F});
+        }
+    }
+}
+
+}  // namespace
+
+void Hud::ToggleProfile() noexcept {
+    profile_open_ = !profile_open_;
+}
+
+bool Hud::IsProfileOpen() const noexcept {
+    return profile_open_;
+}
+
+void Hud::OpenStation(int x, int y, MidgroundType type) noexcept {
+    station_open_ = true;
+    station_x_ = x;
+    station_y_ = y;
+    station_type_ = type;
+    selected_recipe_index_ = 0;
+    craft_quantity_ = 1;
+}
+
+void Hud::CloseStation() noexcept {
+    station_open_ = false;
+}
+
+bool Hud::IsStationOpen() const noexcept {
+    return station_open_;
+}
+
+bool Hud::HandleClick(float mouse_x,
+                      float mouse_y,
+                      int win_width,
+                      int win_height,
+                      const World& world,
+                      Worker& worker) {
+    if (PortraitRect().Contains(mouse_x, mouse_y)) {
+        ToggleProfile();
+        return true;
+    }
+
+    for (int i = 0; i < kPrimarySlotCount; ++i) {
+        if (HotbarSlotRect(win_width, win_height, i).Contains(mouse_x, mouse_y)) {
+            worker.Items().SelectPrimary(i);
+            return true;
+        }
+    }
+
+    const int active_p = worker.Items().ActivePrimary();
+    if (worker.Items().Slot(active_p).item.id == ItemId::kBasket) {
+        for (int s = 0; s < kBasketSubSlotCount; ++s) {
+            if (BasketSubSlotRect(win_width, win_height, active_p, s)
+                    .Contains(mouse_x, mouse_y)) {
+                worker.Items().SelectBasketSubSlot(active_p, s);
+                return true;
+            }
+        }
+    }
+
+    if (profile_open_) {
+        const ProfileLayout p;
+        if (p.eat_btn.Contains(mouse_x, mouse_y)) {
+            worker.EatFirstAvailableFood();
+            return true;
+        }
+        if (p.sleep_btn.Contains(mouse_x, mouse_y)) {
+            worker.StartSleepOnFloor();
+            return true;
+        }
+        if (p.med_btn.Contains(mouse_x, mouse_y)) {
+            worker.StartMeditate();
+            return true;
+        }
+        if (worker.IsRestingOrMeditating() &&
+            p.wake_btn.Contains(mouse_x, mouse_y)) {
+            worker.WakeUp();
+            return true;
+        }
+        if (p.panel.Contains(mouse_x, mouse_y)) {
+            return true;
+        }
+    }
+
+    if (station_open_) {
+        const Tile cur = world.GetTile(station_x_, station_y_);
+        if (cur.midground != station_type_) {
+            station_open_ = false;
+            return false;
+        }
+
+        const StationLayout s = ComputeStationLayout(win_width, win_height);
+        if (s.close_btn.Contains(mouse_x, mouse_y)) {
+            CloseStation();
+            return true;
+        }
+        if (s.minus_btn.Contains(mouse_x, mouse_y)) {
+            craft_quantity_ = std::max(1, craft_quantity_ - 1);
+            return true;
+        }
+        if (s.plus_btn.Contains(mouse_x, mouse_y)) {
+            craft_quantity_ = std::min(10, craft_quantity_ + 1);
+            return true;
+        }
+
+        const int level = world.GetStationLevel(station_x_, station_y_);
+        const std::vector<Recipe> recipes =
+            GetRecipesForStation(station_type_, level);
+        const int visible_rows = std::min(6, static_cast<int>(recipes.size()));
+        for (int r = 0; r < visible_rows; ++r) {
+            if (StationRecipeRowRect(s, r).Contains(mouse_x, mouse_y)) {
+                selected_recipe_index_ = r;
+                return true;
+            }
+        }
+        if (s.craft_btn.Contains(mouse_x, mouse_y) && !recipes.empty()) {
+            const int idx = std::clamp(
+                selected_recipe_index_, 0, static_cast<int>(recipes.size()) - 1);
+            const Recipe& chosen = recipes[static_cast<std::size_t>(idx)];
+            const int qty = chosen.is_upgrade ? 1 : craft_quantity_;
+            if (worker.QueueCraft(world, station_x_, station_y_, chosen, qty)) {
+                CloseStation();
+            }
+            return true;
+        }
+        if (s.panel.Contains(mouse_x, mouse_y)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+std::vector<BlockVertex> Hud::BuildVertices(int win_width,
+                                            int win_height,
+                                            const World& world,
+                                            const Worker& worker,
+                                            const WorldClock& clock,
+                                            float time_scale) const {
+    std::vector<BlockVertex> out;
+    out.reserve(2048);
+
+    const SurvivalStats& stats = worker.Survival();
+
+    // 1. Top-left Blockhead Portrait + HP / Happiness / Energy / Air bars.
+    const Rect portrait = PortraitRect();
+    AppendPanel(out, portrait, ColorRgba{0.08F, 0.11F, 0.18F, 0.88F},
+                ColorRgba{0.34F, 0.44F, 0.60F, 1.0F});
+    // Miniature Blockhead face icon.
+    AppendRect(out, Rect{20.0F, 22.0F, 28.0F, 28.0F}, ColorRgba{0.92F, 0.75F, 0.58F, 1.0F});
+    AppendRect(out, Rect{20.0F, 19.0F, 28.0F, 7.0F}, ColorRgba{0.27F, 0.18F, 0.12F, 1.0F});
+    AppendRect(out, Rect{38.0F, 30.0F, 4.0F, 4.0F}, ColorRgba{0.10F, 0.10F, 0.12F, 1.0F});
+
+    AppendText(out, 56.0F, 17.0F, 1.4F, "BLOCKHEAD", ColorRgba{0.96F, 0.98F, 1.0F, 1.0F});
+    AppendProgressBar(out, Rect{56.0F, 29.0F, 98.0F, 8.0F}, stats.health,
+                      ColorRgba{0.88F, 0.22F, 0.20F, 1.0F});
+    AppendProgressBar(out, Rect{56.0F, 40.0F, 98.0F, 8.0F}, stats.happiness,
+                      ColorRgba{0.24F, 0.82F, 0.34F, 1.0F});
+    const ColorRgba energy_col =
+        (stats.golden_energy > 1.0F) ? ColorRgba{0.98F, 0.84F, 0.22F, 1.0F}
+                                     : ColorRgba{0.26F, 0.76F, 0.96F, 1.0F};
+    AppendProgressBar(out, Rect{56.0F, 51.0F, 98.0F, 6.0F}, stats.energy, energy_col);
+
+    if (stats.air < 99.5F) {
+        AppendText(out, 176.0F, 18.0F, 1.3F, "AIR", ColorRgba{0.62F, 0.90F, 1.0F, 1.0F});
+        AppendProgressBar(out, Rect{176.0F, 29.0F, 86.0F, 8.0F}, stats.air,
+                          ColorRgba{0.42F, 0.84F, 1.0F, 1.0F});
+    }
+
+    // Top-right Time & 20x Fast-Forward badge.
+    const int total_min =
+        static_cast<int>(clock.TimeOfDay() * 24.0F * 60.0F) % (24 * 60);
+    char time_buf[32];
+    std::snprintf(time_buf, sizeof(time_buf), "DAY %d %02d:%02d",
+                  clock.DayNumber(), total_min / 60, total_min % 60);
+    const Rect time_box{static_cast<float>(win_width) - 166.0F, 12.0F, 154.0F, 26.0F};
+    AppendPanel(out, time_box, ColorRgba{0.08F, 0.11F, 0.18F, 0.85F},
+                ColorRgba{0.34F, 0.44F, 0.60F, 1.0F});
+    AppendText(out, time_box.x + 10.0F, time_box.y + 8.0F, 1.4F, time_buf,
+               ColorRgba{0.94F, 0.96F, 1.0F, 1.0F});
+    if (time_scale > 1.5F) {
+        char speed_buf[24];
+        std::snprintf(speed_buf, sizeof(speed_buf), "%dX FAST", static_cast<int>(time_scale));
+        const Rect badge{time_box.x, time_box.y + 32.0F, 108.0F, 22.0F};
+        AppendPanel(out, badge, ColorRgba{0.20F, 0.16F, 0.06F, 0.90F},
+                    ColorRgba{0.98F, 0.82F, 0.24F, 1.0F});
+        AppendText(out, badge.x + 10.0F, badge.y + 6.0F, 1.4F, speed_buf,
+                   ColorRgba{0.98F, 0.86F, 0.30F, 1.0F});
+    }
+
+    // 2. Profile Panel (5 core stats + Meditate/Sleep/Eat buttons).
+    if (profile_open_) {
+        const ProfileLayout p;
+        AppendPanel(out, p.panel, ColorRgba{0.08F, 0.10F, 0.16F, 0.94F},
+                    ColorRgba{0.40F, 0.52F, 0.72F, 1.0F});
+        AppendText(out, p.panel.x + 10.0F, p.panel.y + 10.0F, 1.45F,
+                   StatusText(stats), ColorRgba{0.98F, 0.92F, 0.62F, 1.0F});
+
+        auto draw_stat = [&](int row, const char* label, float val, ColorRgba col) {
+            const float y = p.panel.y + 32.0F + static_cast<float>(row) * 20.0F;
+            AppendText(out, p.panel.x + 10.0F, y + 2.0F, 1.25F, label,
+                       ColorRgba{0.85F, 0.90F, 0.96F, 1.0F});
+            AppendProgressBar(out, Rect{p.panel.x + 90.0F, y, 138.0F, 12.0F}, val, col);
+        };
+        draw_stat(0, "HEALTH", stats.health, ColorRgba{0.88F, 0.22F, 0.20F, 1.0F});
+        draw_stat(1, "HAPPY", stats.happiness, ColorRgba{0.24F, 0.82F, 0.34F, 1.0F});
+        draw_stat(2, "HUNGER", stats.hunger, ColorRgba{0.92F, 0.56F, 0.18F, 1.0F});
+        draw_stat(3, "ENERGY", stats.energy, energy_col);
+        draw_stat(4, "ENVIRON", stats.environment, ColorRgba{0.46F, 0.78F, 0.92F, 1.0F});
+
+        char gear_line[48];
+        std::snprintf(gear_line, sizeof(gear_line), "WARMTH: %d%%  TC: %d",
+                      static_cast<int>(worker.Items().TotalWarmth() * 100.0F),
+                      worker.Items().CountItem(ItemId::kTimeCrystal));
+        AppendText(out, p.panel.x + 10.0F, p.panel.y + 134.0F, 1.25F, gear_line,
+                   ColorRgba{0.76F, 0.84F, 0.96F, 1.0F});
+
+        AppendPanel(out, p.eat_btn, ColorRgba{0.20F, 0.38F, 0.22F, 0.95F},
+                    ColorRgba{0.46F, 0.84F, 0.48F, 1.0F});
+        AppendText(out, p.eat_btn.x + 16.0F, p.eat_btn.y + 7.0F, 1.35F, "EAT",
+                   ColorRgba{1.0F, 1.0F, 1.0F, 1.0F});
+
+        AppendPanel(out, p.sleep_btn, ColorRgba{0.18F, 0.26F, 0.44F, 0.95F},
+                    ColorRgba{0.46F, 0.66F, 0.96F, 1.0F});
+        AppendText(out, p.sleep_btn.x + 12.0F, p.sleep_btn.y + 7.0F, 1.35F, "SLEEP",
+                   ColorRgba{1.0F, 1.0F, 1.0F, 1.0F});
+
+        AppendPanel(out, p.med_btn, ColorRgba{0.30F, 0.18F, 0.44F, 0.95F},
+                    ColorRgba{0.72F, 0.50F, 0.96F, 1.0F});
+        AppendText(out, p.med_btn.x + 6.0F, p.med_btn.y + 7.0F, 1.25F, "MEDITATE",
+                   ColorRgba{1.0F, 1.0F, 1.0F, 1.0F});
+
+        if (worker.IsRestingOrMeditating()) {
+            AppendPanel(out, p.wake_btn, ColorRgba{0.48F, 0.28F, 0.14F, 0.95F},
+                        ColorRgba{0.96F, 0.72F, 0.32F, 1.0F});
+            AppendText(out, p.wake_btn.x + 76.0F, p.wake_btn.y + 7.0F, 1.4F, "WAKE UP",
+                       ColorRgba{1.0F, 1.0F, 1.0F, 1.0F});
+        }
+    }
+
+    // 3. Crafting Station Popup.
+    if (station_open_) {
+        const StationLayout s = ComputeStationLayout(win_width, win_height);
+        const int level = world.GetStationLevel(station_x_, station_y_);
+        const std::vector<Recipe> recipes =
+            GetRecipesForStation(station_type_, level);
+
+        AppendPanel(out, s.panel, ColorRgba{0.08F, 0.10F, 0.16F, 0.95F},
+                    ColorRgba{0.46F, 0.60F, 0.82F, 1.0F});
+
+        char header[48];
+        std::snprintf(header, sizeof(header), "%s LV.%d",
+                      MidgroundName(station_type_), level);
+        AppendText(out, s.panel.x + 12.0F, s.panel.y + 12.0F, 1.5F, header,
+                   ColorRgba{0.98F, 0.92F, 0.62F, 1.0F});
+
+        AppendPanel(out, s.close_btn, ColorRgba{0.46F, 0.16F, 0.16F, 0.95F},
+                    ColorRgba{0.92F, 0.38F, 0.38F, 1.0F});
+        AppendText(out, s.close_btn.x + 6.0F, s.close_btn.y + 5.0F, 1.4F, "X",
+                   ColorRgba{1.0F, 1.0F, 1.0F, 1.0F});
+
+        const int visible_rows = std::min(6, static_cast<int>(recipes.size()));
+        const int clamped_sel =
+            recipes.empty()
+                ? 0
+                : std::clamp(selected_recipe_index_, 0, static_cast<int>(recipes.size()) - 1);
+
+        for (int r = 0; r < visible_rows; ++r) {
+            const Recipe& rec = recipes[static_cast<std::size_t>(r)];
+            const bool sel = (r == clamped_sel);
+            const int qty = rec.is_upgrade ? 1 : craft_quantity_;
+            const bool craftable = CanCraftRecipe(worker.Items(), rec, qty);
+            const Rect row_rect = StationRecipeRowRect(s, r);
+            AppendPanel(out, row_rect,
+                        sel ? ColorRgba{0.18F, 0.26F, 0.38F, 0.95F}
+                            : ColorRgba{0.11F, 0.14F, 0.21F, 0.90F},
+                        sel ? ColorRgba{0.98F, 0.84F, 0.26F, 1.0F}
+                            : ColorRgba{0.28F, 0.34F, 0.46F, 1.0F},
+                        sel ? 2.0F : 1.0F);
+
+            const ColorRgba name_col =
+                craftable ? ColorRgba{0.68F, 0.98F, 0.68F, 1.0F}
+                          : ColorRgba{0.62F, 0.66F, 0.74F, 1.0F};
+            AppendText(out, row_rect.x + 8.0F, row_rect.y + 5.0F, 1.25F, rec.name,
+                       name_col);
+
+            std::string req;
+            for (int i = 0; i < rec.ingredient_count; ++i) {
+                const Ingredient& ing = rec.ingredients[static_cast<std::size_t>(i)];
+                char buf[24];
+                std::snprintf(buf, sizeof(buf), "%d%s ", ing.count * qty,
+                              GetItemInfo(ing.id).short_name);
+                req += buf;
+            }
+            AppendText(out, row_rect.x + 150.0F, row_rect.y + 7.0F, 1.15F,
+                       req.c_str(), ColorRgba{0.82F, 0.86F, 0.94F, 1.0F});
+        }
+
+        AppendPanel(out, s.minus_btn, ColorRgba{0.16F, 0.20F, 0.30F, 0.95F},
+                    ColorRgba{0.44F, 0.56F, 0.74F, 1.0F});
+        AppendText(out, s.minus_btn.x + 10.0F, s.minus_btn.y + 7.0F, 1.4F, "-",
+                   ColorRgba{1.0F, 1.0F, 1.0F, 1.0F});
+
+        char qty_buf[16];
+        std::snprintf(qty_buf, sizeof(qty_buf), "QTY:%d", craft_quantity_);
+        AppendText(out, s.minus_btn.x + 34.0F, s.minus_btn.y + 7.0F, 1.25F,
+                   qty_buf, ColorRgba{0.96F, 0.96F, 1.0F, 1.0F});
+
+        AppendPanel(out, s.plus_btn, ColorRgba{0.16F, 0.20F, 0.30F, 0.95F},
+                    ColorRgba{0.44F, 0.56F, 0.74F, 1.0F});
+        AppendText(out, s.plus_btn.x + 10.0F, s.plus_btn.y + 7.0F, 1.4F, "+",
+                   ColorRgba{1.0F, 1.0F, 1.0F, 1.0F});
+
+        const bool can_craft_sel =
+            !recipes.empty() &&
+            CanCraftRecipe(worker.Items(),
+                           recipes[static_cast<std::size_t>(clamped_sel)],
+                           recipes[static_cast<std::size_t>(clamped_sel)].is_upgrade
+                               ? 1
+                               : craft_quantity_);
+        AppendPanel(out, s.craft_btn,
+                    can_craft_sel ? ColorRgba{0.18F, 0.44F, 0.24F, 0.95F}
+                                  : ColorRgba{0.18F, 0.20F, 0.24F, 0.90F},
+                    can_craft_sel ? ColorRgba{0.46F, 0.92F, 0.54F, 1.0F}
+                                  : ColorRgba{0.34F, 0.38F, 0.44F, 1.0F});
+        AppendText(out, s.craft_btn.x + 56.0F, s.craft_btn.y + 7.0F, 1.45F,
+                   "CRAFT", ColorRgba{1.0F, 1.0F, 1.0F, 1.0F});
+    }
+
+    // 4. Bottom 7-Slot Hotbar + Active Basket 4-Sub-Slot Drawer.
+    const int active_p = worker.Items().ActivePrimary();
+    const int active_s = worker.Items().ActiveSubSlot();
+    for (int i = 0; i < kPrimarySlotCount; ++i) {
+        const bool selected = (i == active_p && active_s < 0);
+        DrawItemSlot(out, HotbarSlotRect(win_width, win_height, i),
+                     worker.Items().Slot(i).item, selected, i + 1);
+    }
+
+    if (worker.Items().Slot(active_p).item.id == ItemId::kBasket) {
+        for (int s = 0; s < kBasketSubSlotCount; ++s) {
+            DrawItemSlot(out, BasketSubSlotRect(win_width, win_height, active_p, s),
+                         worker.Items().Slot(active_p).basket_slots[static_cast<std::size_t>(s)],
+                         active_s == s);
+        }
+    }
+
+    // Active item label above hotbar.
+    const ItemInfo& active_info = GetItemInfo(worker.Items().ActiveItemId());
+    const float label_y =
+        (worker.Items().Slot(active_p).item.id == ItemId::kBasket)
+            ? (BasketSubSlotRect(win_width, win_height, active_p, 0).y - 20.0F)
+            : (HotbarSlotRect(win_width, win_height, 0).y - 20.0F);
+    const float label_x =
+        static_cast<float>(win_width) * 0.5F -
+        static_cast<float>(std::strlen(active_info.name)) * 4.0F;
+    AppendText(out, label_x, label_y, 1.35F, active_info.name,
+               ColorRgba{0.98F, 0.98F, 1.0F, 1.0F});
+
+    return out;
+}
+
+}  // namespace blockheads

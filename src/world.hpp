@@ -58,21 +58,104 @@ enum class MidgroundType : std::uint8_t {
     kOilLantern,
     kSteelLantern,
     kIceTorch,
+    kPortal,
+    kWorkbench,
+    kCampfire,
+    kWoodworkBench,
+    kCraftBench,
+    kToolBench,
+    kKiln,
+    kFurnace,
+    kWoodenBed,
+    kSoftBed,
+    kWoodenChest,
 };
 
 constexpr std::uint8_t MidgroundLightRadius(MidgroundType type) noexcept {
     switch (type) {
         case MidgroundType::kNone:
+        case MidgroundType::kWorkbench:
+        case MidgroundType::kWoodworkBench:
+        case MidgroundType::kCraftBench:
+        case MidgroundType::kToolBench:
+        case MidgroundType::kWoodenBed:
+        case MidgroundType::kSoftBed:
+        case MidgroundType::kWoodenChest:
             return 0;
         case MidgroundType::kTorch:
         case MidgroundType::kIceTorch:
             return 9;
+        case MidgroundType::kKiln:
+            return 8;
+        case MidgroundType::kPortal:
+        case MidgroundType::kFurnace:
+            return 10;
+        case MidgroundType::kCampfire:
+            return 12;
         case MidgroundType::kOilLantern:
             return 20;
         case MidgroundType::kSteelLantern:
             return 24;
     }
     return 0;
+}
+
+constexpr bool IsInteractiveStation(MidgroundType type) noexcept {
+    switch (type) {
+        case MidgroundType::kPortal:
+        case MidgroundType::kWorkbench:
+        case MidgroundType::kCampfire:
+        case MidgroundType::kWoodworkBench:
+        case MidgroundType::kCraftBench:
+        case MidgroundType::kToolBench:
+        case MidgroundType::kKiln:
+        case MidgroundType::kFurnace:
+            return true;
+        default:
+            return false;
+    }
+}
+
+constexpr bool IsBed(MidgroundType type) noexcept {
+    return type == MidgroundType::kWoodenBed || type == MidgroundType::kSoftBed;
+}
+
+constexpr const char* MidgroundName(MidgroundType type) noexcept {
+    switch (type) {
+        case MidgroundType::kNone:
+            return "None";
+        case MidgroundType::kTorch:
+            return "Torch";
+        case MidgroundType::kOilLantern:
+            return "Oil Lantern";
+        case MidgroundType::kSteelLantern:
+            return "Steel Lantern";
+        case MidgroundType::kIceTorch:
+            return "Ice Torch";
+        case MidgroundType::kPortal:
+            return "Portal";
+        case MidgroundType::kWorkbench:
+            return "Workbench";
+        case MidgroundType::kCampfire:
+            return "Campfire";
+        case MidgroundType::kWoodworkBench:
+            return "Woodwork Bench";
+        case MidgroundType::kCraftBench:
+            return "Craft Bench";
+        case MidgroundType::kToolBench:
+            return "Tool Bench";
+        case MidgroundType::kKiln:
+            return "Kiln";
+        case MidgroundType::kFurnace:
+            return "Furnace";
+        case MidgroundType::kWoodenBed:
+            return "Wooden Bed";
+        case MidgroundType::kSoftBed:
+            return "Soft Bed";
+        case MidgroundType::kWoodenChest:
+            return "Wooden Chest";
+    }
+    return "Station";
 }
 
 constexpr std::uint8_t BlockEmissiveRadius(BlockType type) noexcept {
@@ -164,6 +247,9 @@ public:
     void SetBackwall(int x, int y, BlockType type);
     void SetTile(int x, int y, Tile tile);
 
+    int GetStationLevel(int x, int y) const noexcept;
+    void SetStationLevel(int x, int y, int level);
+
     bool CanMineBackwall(int x, int y) const noexcept;
     void PlaceSolidBlockWithBackwall(int x, int y, BlockType type);
 
@@ -181,6 +267,7 @@ public:
 
     int SurfaceHeightAt(int x) const noexcept;
     SpawnLocation FindDrySpawn() const noexcept;
+    SpawnLocation PlaceSpawnPortal(SpawnLocation spawn);
     std::uint64_t Revision() const noexcept;
 
 private:
@@ -191,6 +278,7 @@ private:
     int chunk_count_y_ = 0;
     std::uint64_t world_revision_ = 1;
     std::unordered_map<std::uint64_t, Chunk> chunks_;
+    std::unordered_map<std::uint64_t, int> station_levels_;
 };
 
 }  // namespace blockheads

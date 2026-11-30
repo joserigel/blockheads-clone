@@ -38,12 +38,15 @@ else()
     message(FATAL_ERROR "The GLM package was found but did not export a known CMake target or include path")
 endif()
 
-# Pure simulation library (world, terrain, lighting, clock, meshing, camera, pathfinding, workers).
+# Pure simulation library (world, terrain, lighting, clock, meshing, camera, pathfinding, survival, crafting, workers).
 add_library(blockheads_sim STATIC
     src/camera.cpp
     src/chunk_mesh.cpp
+    src/crafting.cpp
+    src/inventory.cpp
     src/lighting.cpp
     src/pathfinder.cpp
+    src/survival.cpp
     src/texture_atlas.cpp
     src/worker.cpp
     src/world.cpp
@@ -81,6 +84,7 @@ endif()
 add_executable(blockheads
     src/main.cpp
     src/game.cpp
+    src/hud.cpp
     src/input.cpp
     src/renderer.cpp
     src/shader.cpp
@@ -107,4 +111,10 @@ if(BUILD_TESTING)
     )
     target_link_libraries(blockheads_lighting_tests PRIVATE blockheads_sim)
     add_test(NAME blockheads_lighting_tests COMMAND blockheads_lighting_tests)
+
+    add_executable(blockheads_survival_tests
+        tests/survival_tests.cpp
+    )
+    target_link_libraries(blockheads_survival_tests PRIVATE blockheads_sim)
+    add_test(NAME blockheads_survival_tests COMMAND blockheads_survival_tests)
 endif()

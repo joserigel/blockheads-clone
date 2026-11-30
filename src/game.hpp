@@ -2,6 +2,7 @@
 #define BLOCKHEADS_SRC_GAME_HPP_
 
 #include "camera.hpp"
+#include "hud.hpp"
 #include "input.hpp"
 #include "renderer.hpp"
 #include "worker.hpp"
@@ -25,6 +26,7 @@ private:
     Worker worker_;
     Camera camera_;
     Input input_;
+    Hud hud_;
     Renderer renderer_;
     bool follow_worker_ = true;
     int last_reveal_x_ = -999999;

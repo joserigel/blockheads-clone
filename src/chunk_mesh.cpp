@@ -202,6 +202,26 @@ void EmitLeftQuad(std::vector<BlockVertex>& out,
                     uv.u0, uv.v1, light.sky, light.block});
 }
 
+void EmitColoredQuad(std::vector<BlockVertex>& out,
+                     float x0,
+                     float y0,
+                     float x1,
+                     float y1,
+                     float z,
+                     float r,
+                     float g,
+                     float b,
+                     float sky_light,
+                     float block_light,
+                     UvRect uv) {
+    AppendQuad(
+        out,
+        BlockVertex{x0, y0, z, r, g, b, 1.0F, uv.u0, uv.v0, sky_light, block_light},
+        BlockVertex{x1, y0, z, r, g, b, 1.0F, uv.u1, uv.v0, sky_light, block_light},
+        BlockVertex{x1, y1, z, r, g, b, 1.0F, uv.u1, uv.v1, sky_light, block_light},
+        BlockVertex{x0, y1, z, r, g, b, 1.0F, uv.u0, uv.v1, sky_light, block_light});
+}
+
 void EmitMidgroundLightFixture(std::vector<BlockVertex>& out,
                                float wx,
                                float wy,
@@ -209,38 +229,113 @@ void EmitMidgroundLightFixture(std::vector<BlockVertex>& out,
                                LightPair tile_light) {
     const UvRect wood_uv = GetAtlasUv(AtlasTile::kTorchWood);
     const UvRect white_uv = GetAtlasUv(AtlasTile::kWhite);
+    const UvRect metal_uv = GetAtlasUv(AtlasTile::kReinforcedPlatform);
+    const UvRect stone_uv = GetAtlasUv(AtlasTile::kStone);
 
     if (type == MidgroundType::kTorch || type == MidgroundType::kIceTorch) {
         EmitFrontQuad(out, wx + 0.43F, wy + 0.14F, wx + 0.57F, wy + 0.62F,
                       -0.78F, {{0.95F, 0.95F, 0.95F, 0.95F}}, 1.0F, wood_uv,
                       tile_light);
         const bool is_ice = (type == MidgroundType::kIceTorch);
-        const std::array<float, 4> glow_rgb = {{1.0F, 1.0F, 1.0F, 1.0F}};
-        (void)glow_rgb;
-        const float r = is_ice ? 0.55F : 1.00F;
-        const float g = is_ice ? 0.90F : 0.78F;
-        const float b = is_ice ? 1.00F : 0.24F;
-        AppendQuad(
-            out,
-            BlockVertex{wx + 0.39F, wy + 0.62F, -0.74F, r, g, b, 1.0F, white_uv.u0, white_uv.v0, -1.0F, 1.0F},
-            BlockVertex{wx + 0.61F, wy + 0.62F, -0.74F, r, g, b, 1.0F, white_uv.u1, white_uv.v0, -1.0F, 1.0F},
-            BlockVertex{wx + 0.58F, wy + 0.86F, -0.74F, r, g, b, 1.0F, white_uv.u1, white_uv.v1, -1.0F, 1.0F},
-            BlockVertex{wx + 0.42F, wy + 0.86F, -0.74F, r, g, b, 1.0F, white_uv.u0, white_uv.v1, -1.0F, 1.0F});
+        EmitColoredQuad(out, wx + 0.39F, wy + 0.62F, wx + 0.61F, wy + 0.86F,
+                        -0.74F, is_ice ? 0.55F : 1.00F, is_ice ? 0.90F : 0.78F,
+                        is_ice ? 1.00F : 0.24F, -1.0F, 1.0F, white_uv);
         return;
     }
 
-    // Oil / Steel Lantern hanging fixture.
-    const float frame_shade =
-        (type == MidgroundType::kSteelLantern) ? 0.75F : 0.62F;
-    EmitFrontQuad(out, wx + 0.32F, wy + 0.24F, wx + 0.68F, wy + 0.76F, -0.78F,
-                  {{frame_shade, frame_shade, frame_shade, frame_shade}}, 1.0F,
-                  GetAtlasUv(AtlasTile::kReinforcedPlatform), tile_light);
-    AppendQuad(
-        out,
-        BlockVertex{wx + 0.38F, wy + 0.34F, -0.74F, 1.0F, 0.90F, 0.48F, 1.0F, white_uv.u0, white_uv.v0, -1.0F, 1.0F},
-        BlockVertex{wx + 0.62F, wy + 0.34F, -0.74F, 1.0F, 0.90F, 0.48F, 1.0F, white_uv.u1, white_uv.v0, -1.0F, 1.0F},
-        BlockVertex{wx + 0.62F, wy + 0.62F, -0.74F, 1.0F, 0.90F, 0.48F, 1.0F, white_uv.u1, white_uv.v1, -1.0F, 1.0F},
-        BlockVertex{wx + 0.38F, wy + 0.62F, -0.74F, 1.0F, 0.90F, 0.48F, 1.0F, white_uv.u0, white_uv.v1, -1.0F, 1.0F});
+    if (type == MidgroundType::kOilLantern ||
+        type == MidgroundType::kSteelLantern) {
+        const float frame_shade =
+            (type == MidgroundType::kSteelLantern) ? 0.75F : 0.62F;
+        EmitFrontQuad(out, wx + 0.32F, wy + 0.24F, wx + 0.68F, wy + 0.76F, -0.78F,
+                      {{frame_shade, frame_shade, frame_shade, frame_shade}}, 1.0F,
+                      metal_uv, tile_light);
+        EmitColoredQuad(out, wx + 0.38F, wy + 0.34F, wx + 0.62F, wy + 0.62F,
+                        -0.74F, 1.0F, 0.90F, 0.48F, -1.0F, 1.0F, white_uv);
+        return;
+    }
+
+    if (type == MidgroundType::kPortal) {
+        EmitFrontQuad(out, wx + 0.08F, wy, wx + 0.92F, wy + 0.18F, -0.78F,
+                      {{0.78F, 0.78F, 0.78F, 0.78F}}, 1.0F, stone_uv, tile_light);
+        EmitFrontQuad(out, wx + 0.12F, wy + 0.18F, wx + 0.26F, wy + 1.45F, -0.78F,
+                      {{0.78F, 0.78F, 0.78F, 0.78F}}, 1.0F, stone_uv, tile_light);
+        EmitFrontQuad(out, wx + 0.74F, wy + 0.18F, wx + 0.88F, wy + 1.45F, -0.78F,
+                      {{0.78F, 0.78F, 0.78F, 0.78F}}, 1.0F, stone_uv, tile_light);
+        EmitFrontQuad(out, wx + 0.12F, wy + 1.45F, wx + 0.88F, wy + 1.68F, -0.78F,
+                      {{0.84F, 0.84F, 0.84F, 0.84F}}, 1.0F, stone_uv, tile_light);
+        EmitColoredQuad(out, wx + 0.26F, wy + 0.18F, wx + 0.74F, wy + 1.45F,
+                        -0.82F, 0.28F, 0.72F, 1.00F, -1.0F, 1.0F, white_uv);
+        return;
+    }
+
+    if (type == MidgroundType::kCampfire) {
+        EmitFrontQuad(out, wx + 0.14F, wy, wx + 0.86F, wy + 0.22F, -0.76F,
+                      {{0.90F, 0.90F, 0.90F, 0.90F}}, 1.0F, wood_uv, tile_light);
+        EmitColoredQuad(out, wx + 0.26F, wy + 0.20F, wx + 0.74F, wy + 0.68F,
+                        -0.72F, 1.00F, 0.56F, 0.12F, -1.0F, 1.0F, white_uv);
+        EmitColoredQuad(out, wx + 0.36F, wy + 0.24F, wx + 0.64F, wy + 0.52F,
+                        -0.70F, 1.00F, 0.90F, 0.32F, -1.0F, 1.0F, white_uv);
+        return;
+    }
+
+    if (type == MidgroundType::kWoodenBed || type == MidgroundType::kSoftBed) {
+        EmitFrontQuad(out, wx + 0.06F, wy, wx + 0.94F, wy + 0.26F, -0.76F,
+                      {{0.95F, 0.95F, 0.95F, 0.95F}}, 1.0F, wood_uv, tile_light);
+        const bool soft = (type == MidgroundType::kSoftBed);
+        EmitColoredQuad(out, wx + 0.08F, wy + 0.26F, wx + 0.92F, wy + 0.44F,
+                        -0.74F, soft ? 0.88F : 0.78F, soft ? 0.32F : 0.76F,
+                        soft ? 0.36F : 0.68F, tile_light.sky, tile_light.block, white_uv);
+        EmitColoredQuad(out, wx + 0.10F, wy + 0.44F, wx + 0.36F, wy + 0.56F,
+                        -0.72F, 0.95F, 0.95F, 0.95F, tile_light.sky, tile_light.block, white_uv);
+        return;
+    }
+
+    if (type == MidgroundType::kWoodenChest) {
+        EmitFrontQuad(out, wx + 0.14F, wy, wx + 0.86F, wy + 0.60F, -0.76F,
+                      {{0.95F, 0.95F, 0.95F, 0.95F}}, 1.0F, wood_uv, tile_light);
+        EmitColoredQuad(out, wx + 0.44F, wy + 0.30F, wx + 0.56F, wy + 0.44F,
+                        -0.73F, 0.92F, 0.78F, 0.28F, tile_light.sky, tile_light.block, white_uv);
+        return;
+    }
+
+    if (type == MidgroundType::kKiln || type == MidgroundType::kFurnace) {
+        const bool is_furnace = (type == MidgroundType::kFurnace);
+        EmitFrontQuad(out, wx + 0.10F, wy, wx + 0.90F, wy + 0.88F, -0.76F,
+                      {{0.85F, 0.85F, 0.85F, 0.85F}}, 1.0F,
+                      is_furnace ? metal_uv : stone_uv, tile_light);
+        EmitColoredQuad(out, wx + 0.30F, wy + 0.10F, wx + 0.70F, wy + 0.46F,
+                        -0.73F, 1.00F, 0.48F, 0.14F, -1.0F, 1.0F, white_uv);
+        return;
+    }
+
+    // Workbench / Woodwork / Craft / Tool benches: sturdy table + colored tool trim.
+    EmitFrontQuad(out, wx + 0.12F, wy, wx + 0.24F, wy + 0.58F, -0.76F,
+                  {{0.85F, 0.85F, 0.85F, 0.85F}}, 1.0F, wood_uv, tile_light);
+    EmitFrontQuad(out, wx + 0.76F, wy, wx + 0.88F, wy + 0.58F, -0.76F,
+                  {{0.85F, 0.85F, 0.85F, 0.85F}}, 1.0F, wood_uv, tile_light);
+    EmitFrontQuad(out, wx + 0.06F, wy + 0.54F, wx + 0.94F, wy + 0.74F, -0.74F,
+                  {{1.0F, 1.0F, 1.0F, 1.0F}}, 1.0F,
+                  (type == MidgroundType::kToolBench) ? metal_uv : wood_uv,
+                  tile_light);
+    float tr = 0.75F;
+    float tg = 0.55F;
+    float tb = 0.30F;
+    if (type == MidgroundType::kWorkbench) {
+        tr = 0.36F;
+        tg = 0.76F;
+        tb = 0.92F;
+    } else if (type == MidgroundType::kCraftBench) {
+        tr = 0.90F;
+        tg = 0.68F;
+        tb = 0.26F;
+    } else if (type == MidgroundType::kToolBench) {
+        tr = 0.82F;
+        tg = 0.84F;
+        tb = 0.88F;
+    }
+    EmitColoredQuad(out, wx + 0.26F, wy + 0.74F, wx + 0.74F, wy + 0.88F,
+                    -0.72F, tr, tg, tb, tile_light.sky, tile_light.block, white_uv);
 }
 
 float ComputeCornerAo(const World& world, int wx, int wy, int dx, int dy) noexcept {

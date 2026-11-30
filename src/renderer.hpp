@@ -2,6 +2,7 @@
 #define BLOCKHEADS_SRC_RENDERER_HPP_
 
 #include "camera.hpp"
+#include "hud.hpp"
 #include "shader.hpp"
 #include "worker.hpp"
 #include "world.hpp"
@@ -35,7 +36,10 @@ public:
                    const Camera& camera,
                    const Worker& worker,
                    const SkyState& sky,
-                   const RenderOverlayState& overlay) noexcept;
+                   const RenderOverlayState& overlay,
+                   const Hud& hud,
+                   const WorldClock& clock,
+                   float time_scale) noexcept;
     void SetWindowTitle(const char* title) noexcept;
     GLFWwindow* Window() const noexcept;
 
@@ -79,6 +83,11 @@ private:
                        const Camera& camera,
                        const Worker& worker,
                        float aspect_ratio) noexcept;
+    void RenderHudOverlay(const World& world,
+                          const Worker& worker,
+                          const Hud& hud,
+                          const WorldClock& clock,
+                          float time_scale) noexcept;
     void EnsureMapTexture(const World& world) noexcept;
     void CleanupGraphicsResources() noexcept;
 

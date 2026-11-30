@@ -13,18 +13,20 @@ The project targets full gameplay parity with *The Blockheads* (2.5D cylindrical
 ## Development
 
 The C++ entry point is `src/main.cpp`. The current source tree separates pure
-simulation (`world`, `world_generator`, `lighting`, `world_clock`, `chunk_mesh`,
-`texture_atlas`, `camera`, `pathfinder`, `worker`) from OpenGL rendering and
-GLFW input (`renderer`, `shader`, `input`, `game`). Launching the binary opens
-an 800×600 OpenGL 3.3 Core window rendering a 2.5D cylindrical wrap-around
-world with dynamic day/night sky, solid-earth light bleed, torches, exploration
-fog-of-war, an interactive Blockhead worker, and full-world Map View.
+simulation (`world`, `world_generator`, `lighting`, `world_clock`, `inventory`,
+`crafting`, `survival`, `chunk_mesh`, `texture_atlas`, `camera`, `pathfinder`,
+`worker`) from OpenGL rendering, HUD, and GLFW input (`renderer`, `shader`,
+`hud`, `input`, `game`). Launching the binary opens an 800×600 OpenGL 3.3 Core
+window with a 2.5D cylindrical world, dynamic sky/lighting, survival HUD,
+baskets, and station crafting.
 
-### Controls (Phase 3)
+### Controls (Phase 4)
 
 - **Queue Move / Mine / Place:** `Left-Click` a tile (click again to cancel)
+- **Open Crafting Station / Sleep in Bed:** `Left-Click` a station with bare hands or click a Bed
 - **Interrupt / Clear Queue:** `Left-Click` the Blockhead, `X`, or `Backspace`
-- **Select Tool / Block:** `1` Bare Hand, `2` Flint Pickaxe, `3` Flint Spade, `4` Dirt, `5` Stone, `6` Glass, `7` Torch, `8` Reinforced Platform
+- **Select Hotbar Slot / Basket Sub-Slot:** `1`–`7` or `Left-Click` HUD slots
+- **Survival Actions:** `P` (or click Portrait) Profile panel, `E` Eat food, `Z` Sleep/Wake, `M` Meditate (20× fast-forward)
 - **Day / Night & Time:** `N` to toggle Day/Night; hold `T` to fast-forward time
 - **Pan:** `W`/`A`/`S`/`D`, Arrow keys, or click-and-drag with the mouse
 - **Toggle Camera Follow / Recenter:** `F` to toggle follow; `C` or `Home` to snap to Blockhead

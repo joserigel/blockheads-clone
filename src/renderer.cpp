@@ -385,30 +385,17 @@ ColorRgb ActionQueueColor(ActionType type) noexcept {
         case ActionType::kPlaceForeground:
         case ActionType::kPlaceMidground:
             return ColorRgb{0.42F, 0.95F, 0.45F};
+        case ActionType::kCraft:
+            return ColorRgb{0.82F, 0.56F, 0.98F};
+        case ActionType::kSleep:
+            return ColorRgb{0.44F, 0.72F, 0.98F};
     }
     return ColorRgb{1.0F, 1.0F, 1.0F};
 }
 
-ColorRgb HeldToolTint(HeldItem item) noexcept {
-    switch (item) {
-        case HeldItem::kHand:
-            return ColorRgb{0.92F, 0.75F, 0.58F};
-        case HeldItem::kFlintPickaxe:
-            return ColorRgb{0.62F, 0.65F, 0.70F};
-        case HeldItem::kFlintSpade:
-            return ColorRgb{0.76F, 0.64F, 0.46F};
-        case HeldItem::kPlaceDirt:
-            return ColorRgb{0.55F, 0.37F, 0.22F};
-        case HeldItem::kPlaceStone:
-            return ColorRgb{0.49F, 0.51F, 0.54F};
-        case HeldItem::kPlaceGlass:
-            return ColorRgb{0.72F, 0.90F, 0.96F};
-        case HeldItem::kPlaceTorch:
-            return ColorRgb{0.98F, 0.78F, 0.25F};
-        case HeldItem::kPlacePlatform:
-            return ColorRgb{0.48F, 0.52F, 0.58F};
-    }
-    return ColorRgb{0.9F, 0.9F, 0.9F};
+ColorRgb HeldToolTint(ItemId item) noexcept {
+    const ItemInfo& info = GetItemInfo(item);
+    return ColorRgb{info.icon_r, info.icon_g, info.icon_b};
 }
 
 void AppendWorkerMesh(std::vector<BlockVertex>& out,
@@ -457,10 +444,13 @@ void AppendWorkerMesh(std::vector<BlockVertex>& out,
     AppendBox25D(out, arm_x - 0.08F, arm_y, z0 + 0.08F,
                  arm_x + 0.08F, arm_y + 0.45F, z1 + 0.04F,
                  skin, sky_light, block_light);
-    if (worker.ActiveItem() != HeldItem::kHand) {
-        const ColorRgb tool_color = HeldToolTint(worker.ActiveItem());
+    const ItemId active_item = worker.Items().ActiveItemId();
+    if (active_item != ItemId::kNone) {
+        const ColorRgb tool_color = HeldToolTint(active_item);
         const float tool_blk =
-            (worker.ActiveItem() == HeldItem::kPlaceTorch) ? 1.0F : block_light;
+            (active_item == ItemId::kTorch || active_item == ItemId::kOilLantern)
+                ? 1.0F
+                : block_light;
         AppendBox25D(out, arm_x + facing * 0.06F - 0.10F, arm_y - 0.05F, z0 + 0.12F,
                      arm_x + facing * 0.06F + 0.10F, arm_y + 0.22F, z1 + 0.08F,
                      tool_color, sky_light, tool_blk);
@@ -561,7 +551,10 @@ void Renderer::DrawFrame(const World& world,
                          const Camera& camera,
                          const Worker& worker,
                          const SkyState& sky,
-                         const RenderOverlayState& overlay) noexcept {
+                         const RenderOverlayState& overlay,
+                         const Hud& hud,
+                         const WorldClock& clock,
+                         float time_scale) noexcept {
     int framebuffer_width = 0;
     int framebuffer_height = 0;
     glfwGetFramebufferSize(window_, &framebuffer_width, &framebuffer_height);
@@ -586,6 +579,7 @@ void Renderer::DrawFrame(const World& world,
         RenderTranslucentWorldChunks(world, camera, sky, visible, aspect);
     }
 
+    RenderHudOverlay(world, worker, hud, clock, time_scale);
     glfwSwapBuffers(window_);
 }
 
@@ -995,6 +989,59 @@ void Renderer::RenderMapView(const World& world,
         glBindBuffer(GL_ARRAY_BUFFER, 0);
         glBindVertexArray(0);
     }
+}
+
+void Renderer::RenderHudOverlay(const World& world,
+                                const Worker& worker,
+                                const Hud& hud,
+                                const WorldClock& clock,
+                                float time_scale) noexcept {
+    int win_w = 0;
+    int win_h = 0;
+    glfwGetWindowSize(window_, &win_w, &win_h);
+    if (win_w <= 0 || win_h <= 0) {
+        return;
+    }
+
+    const std::vector<BlockVertex> verts =
+        hud.BuildVertices(win_w, win_h, world, worker, clock, time_scale);
+    if (verts.empty()) {
+        return;
+    }
+
+    glDisable(GL_DEPTH_TEST);
+    glDepthMask(GL_FALSE);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    const glm::mat4 ortho = glm::ortho(0.0F,
+                                       static_cast<float>(win_w),
+                                       static_cast<float>(win_h),
+                                       0.0F,
+                                       -1.0F,
+                                       1.0F);
+    world_shader_.Use();
+    world_shader_.SetInt("u_atlas", 0);
+    world_shader_.SetVec3("u_sky_light", glm::vec3(1.0F));
+    world_shader_.SetVec3("u_block_light", glm::vec3(1.0F));
+    world_shader_.SetMat4("u_mvp", ortho);
+
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, atlas_texture_);
+
+    glBindVertexArray(overlay_vao_);
+    glBindBuffer(GL_ARRAY_BUFFER, overlay_vbo_);
+    glBufferData(GL_ARRAY_BUFFER,
+                 static_cast<GLsizeiptr>(verts.size() * sizeof(BlockVertex)),
+                 verts.data(),
+                 GL_DYNAMIC_DRAW);
+    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(verts.size()));
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindVertexArray(0);
+
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
 }
 
 void Renderer::EnsureMapTexture(const World& world) noexcept {
