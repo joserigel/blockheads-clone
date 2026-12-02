@@ -1,5 +1,5 @@
 # Blockheads Clone
-This Project is me just vibe-coding an old game called Blockheads that I used to play when I was in middle school. No copyright infringement intended; the goal is a faithful 1:1 desktop recreation of *The Blockheads* in C++20 and OpenGL.
+This Project is me just vibe-coding an old game called Blockheads that I used to play when I was in middle school. No copyright infringement intended.
 
 Credits to [Dave Frampton](https://bsky.app/profile/majicdave.bsky.social) as the original creator of Blockheads.
 
@@ -69,3 +69,57 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 .\build\blockheads.exe
 ```
+
+## Multiplayer Hosting
+
+Building with CMake produces both the game client (`blockheads`) and a headless dedicated server (`blockheads_server`). Multiplayer uses an authoritative **IPv4 UDP** protocol on port `17777` by default (supporting up to 15 remote players, plus the local host player when hosting from the game client).
+
+### Option 1: Host from the Game Client (LAN / Co-op)
+
+- **In-game UI:** Press `Esc` (or click `MENU`) → **LAN MULTIPLAYER (UDP)** → **HOST LAN GAME**. Click **STOP HOSTING** to close the server.
+- **Command line:**
+
+```sh
+./build/blockheads --host --port 17777 --name "HostPlayer" --save saves/world.bhs
+```
+
+  - `--host` starts the UDP server immediately on launch.
+  - `--port <N>` sets the UDP port (default `17777`).
+  - `--name <str>` sets your player name (server appears as `<name>'s LAN`).
+  - `--save <path>` sets the snapshot path used by quick-save (`F5`) and quick-load (`F9`). A fresh world is generated on startup, so press `F9` (or use **LOAD WORLD [F9]** in Settings) if you want to load an existing save before or during hosting.
+
+### Option 2: Dedicated Headless Server (`blockheads_server`)
+
+Run `blockheads_server` (or `.\build\blockheads_server.exe` on Windows) to host a world without opening a graphics window:
+
+```sh
+./build/blockheads_server --name "My Server" --port 17777 --world-size small --seed 1337 --mode normal --save saves/dedicated.bhs
+```
+
+Available flags:
+
+- `--port <N>`: UDP listen port (default: `17777`)
+- `--name <str>`: Server name shown in the LAN browser (default: `"Blockheads Dedicated"`)
+- `--world-size <size>`: `tiny | small | normal` (default: `tiny`)
+- `--seed <N>`: World seed (default: `1337`)
+- `--mode <mode>`: `normal | expert | freetrade` (default: `normal`)
+- `--save <path>`: Snapshot file to load on startup (if present) and save on exit
+
+Press `Ctrl+C` (`SIGINT` / `SIGTERM`) to shut down gracefully and write the snapshot to `--save`.
+
+### Joining a Hosted Game
+
+- **LAN Browser:** Press `Esc` → **LAN MULTIPLAYER (UDP)** → **SCAN LAN SERVERS**, then click a discovered server to join.
+- **Direct IP (UI):** In **LAN MULTIPLAYER (UDP)**, click the `IP:` box, enter an IPv4 address (e.g. `192.168.1.5:17777` or `127.0.0.1:17777`), and click **JOIN IP**.
+- **Command line:**
+
+```sh
+./build/blockheads --connect 192.168.1.5:17777 --name "GuestPlayer"
+```
+
+  - `--connect <ip[:port]>` connects directly on launch (uses `--port` or `17777` if `:port` is omitted). Note that direct addresses must be an IPv4 address or `localhost` (DNS hostnames are not resolved).
+
+### Firewall & Internet Hosting
+
+- **LAN:** Allow **UDP port 17777** (or your custom `--port`) through your firewall on the host machine. LAN discovery broadcasts on UDP to that same port.
+- **Over the Internet:** Forward **UDP port 17777** (or your custom `--port`) on your router to the host's local IP, then have players connect directly with your public IPv4 address via **JOIN IP** or `--connect <public-ipv4>:17777`.

@@ -24,6 +24,7 @@ void WorkerManager::SpawnInitial(const World& world,
     workers_.clear();
     workers_.reserve(kMaxBlockheads);
     workers_.emplace_back();
+    workers_.back().SetOwnerPlayerId(1U);
     workers_.back().SpawnAt(world, spawn.x, spawn.y);
     workers_.back().SetPortalLocation(portal);
     workers_.back().SetAppearance(kPresetAppearances[0]);
@@ -31,6 +32,102 @@ void WorkerManager::SpawnInitial(const World& world,
         workers_.back().ApplyStartingRules(*rules);
     }
     active_index_ = 0;
+}
+
+int WorkerManager::SpawnForPlayer(std::uint32_t player_id,
+                                  const std::string& player_name,
+                                  const World& world,
+                                  SpawnLocation spawn,
+                                  SpawnLocation portal,
+                                  const GameRules* rules) {
+    if (Count() >= kMaxNetworkWorkers) {
+        return -1;
+    }
+    const int new_idx = Count();
+    workers_.emplace_back();
+    Worker& w = workers_.back();
+    w.SetOwnerPlayerId(player_id);
+    w.SpawnAt(world, spawn.x, spawn.y);
+    w.SetPortalLocation(portal);
+    WorkerAppearance app =
+        kPresetAppearances[static_cast<std::size_t>(new_idx % kMaxBlockheads)];
+    if (!player_name.empty()) {
+        app.name = player_name;
+    }
+    w.SetAppearance(app);
+    w.SetAppearancePreset(new_idx % kMaxBlockheads);
+    if (rules != nullptr) {
+        w.ApplyStartingRules(*rules);
+    }
+    return new_idx;
+}
+
+int WorkerManager::CountForOwner(std::uint32_t player_id) const noexcept {
+    int count = 0;
+    for (const Worker& w : workers_) {
+        if (w.OwnerPlayerId() == player_id) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+std::vector<int> WorkerManager::IndicesForOwner(std::uint32_t player_id) const {
+    std::vector<int> out;
+    for (int i = 0; i < Count(); ++i) {
+        if (workers_[static_cast<std::size_t>(i)].OwnerPlayerId() == player_id) {
+            out.push_back(i);
+        }
+    }
+    return out;
+}
+
+bool WorkerManager::SelectNextOwned(std::uint32_t player_id) noexcept {
+    const std::vector<int> owned = IndicesForOwner(player_id);
+    if (owned.size() <= 1U) {
+        if (owned.size() == 1U) {
+            active_index_ = owned[0];
+        }
+        return false;
+    }
+    for (std::size_t i = 0; i < owned.size(); ++i) {
+        if (owned[i] == active_index_) {
+            active_index_ = owned[(i + 1U) % owned.size()];
+            return true;
+        }
+    }
+    active_index_ = owned[0];
+    return true;
+}
+
+bool WorkerManager::EnsureActiveOwnedBy(std::uint32_t player_id) noexcept {
+    if (active_index_ >= 0 && active_index_ < Count() &&
+        workers_[static_cast<std::size_t>(active_index_)].OwnerPlayerId() ==
+            player_id) {
+        return true;
+    }
+    for (int i = 0; i < Count(); ++i) {
+        if (workers_[static_cast<std::size_t>(i)].OwnerPlayerId() == player_id) {
+            active_index_ = i;
+            return true;
+        }
+    }
+    return false;
+}
+
+void WorkerManager::RemoveWorkersForOwner(std::uint32_t player_id) {
+    workers_.erase(
+        std::remove_if(workers_.begin(),
+                       workers_.end(),
+                       [player_id](const Worker& w) {
+                           return w.OwnerPlayerId() == player_id;
+                       }),
+        workers_.end());
+    if (workers_.empty()) {
+        active_index_ = 0;
+    } else {
+        active_index_ = std::clamp(active_index_, 0, Count() - 1);
+    }
 }
 
 int WorkerManager::Count() const noexcept {
@@ -87,6 +184,25 @@ bool WorkerManager::RecruitCostForNext(int& out_tc,
     return true;
 }
 
+bool WorkerManager::RecruitCostForOwner(std::uint32_t player_id,
+                                          int& out_tc,
+                                          ItemId& out_fruit) const noexcept {
+    const int n = CountForOwner(player_id);
+    if (n <= 0 || n >= kMaxBlockheads || Count() >= kMaxNetworkWorkers) {
+        return false;
+    }
+    constexpr std::array<int, 4> kTcCosts = {{50, 100, 150, 200}};
+    constexpr std::array<ItemId, 4> kFruits = {{
+        ItemId::kApple,
+        ItemId::kCarrot,
+        ItemId::kApple,
+        ItemId::kCarrot,
+    }};
+    out_tc = kTcCosts[static_cast<std::size_t>(n - 1)];
+    out_fruit = kFruits[static_cast<std::size_t>(n - 1)];
+    return true;
+}
+
 bool WorkerManager::CanRecruitNext() const noexcept {
     if (workers_.empty()) {
         return false;
@@ -104,15 +220,35 @@ bool WorkerManager::CanRecruitNext() const noexcept {
 bool WorkerManager::RecruitAtPortal(const World& world,
                                     SpawnLocation portal,
                                     const GameRules* rules) {
-    if (!CanRecruitNext()) {
+    if (workers_.empty()) {
+        return false;
+    }
+    return RecruitAtPortalForOwner(
+        ActiveWorker().OwnerPlayerId(), active_index_, world, portal, rules);
+}
+
+bool WorkerManager::RecruitAtPortalForOwner(std::uint32_t player_id,
+                                            int actor_worker_idx,
+                                            const World& world,
+                                            SpawnLocation portal,
+                                            const GameRules* rules) {
+    if (actor_worker_idx < 0 || actor_worker_idx >= Count()) {
+        return false;
+    }
+    Worker& actor = workers_[static_cast<std::size_t>(actor_worker_idx)];
+    if (actor.OwnerPlayerId() != player_id) {
         return false;
     }
     int tc_cost = 0;
     ItemId fruit = ItemId::kNone;
-    if (!RecruitCostForNext(tc_cost, fruit)) {
+    if (!RecruitCostForOwner(player_id, tc_cost, fruit)) {
         return false;
     }
-    Inventory& inv = ActiveWorker().Items();
+    Inventory& inv = actor.Items();
+    if (inv.CountItem(ItemId::kTimeCrystal) < tc_cost ||
+        inv.CountItem(fruit) < 1) {
+        return false;
+    }
     if (!inv.RemoveItem(ItemId::kTimeCrystal, tc_cost) ||
         !inv.RemoveItem(fruit, 1)) {
         return false;
@@ -120,6 +256,7 @@ bool WorkerManager::RecruitAtPortal(const World& world,
 
     const int new_idx = Count();
     workers_.emplace_back();
+    workers_.back().SetOwnerPlayerId(player_id);
     workers_.back().SpawnAt(world, portal.x, portal.y);
     workers_.back().SetPortalLocation(portal);
     workers_.back().SetAppearance(
@@ -127,7 +264,9 @@ bool WorkerManager::RecruitAtPortal(const World& world,
     if (rules != nullptr) {
         workers_.back().ApplyStartingRules(*rules);
     }
-    active_index_ = new_idx;
+    if (actor_worker_idx == active_index_) {
+        active_index_ = new_idx;
+    }
     return true;
 }
 

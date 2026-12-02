@@ -4,6 +4,8 @@
 #include "camera.hpp"
 #include "inventory.hpp"
 
+#include <string>
+
 struct GLFWwindow;
 
 namespace blockheads {
@@ -52,10 +54,16 @@ public:
     bool ConsumeHotbarSlot(int& out_slot) noexcept;
     bool DidManualPan() const noexcept;
 
+    void SetTextCaptureEnabled(bool enabled) noexcept;
+    bool ConsumeTypedText(std::string& out_chars,
+                          bool& out_backspace,
+                          bool& out_enter);
+
 private:
     static void ScrollCallback(GLFWwindow* window,
                                double x_offset,
                                double y_offset) noexcept;
+    static void CharCallback(GLFWwindow* window, unsigned int codepoint) noexcept;
 
     bool WindowPixelToNdc(double px,
                           double py,
@@ -124,6 +132,13 @@ private:
     bool hotbar_slot_pending_ = false;
     int selected_hotbar_slot_ = 0;
     bool did_manual_pan_ = false;
+
+    bool text_capture_enabled_ = false;
+    std::string typed_chars_;
+    bool text_backspace_was_down_ = false;
+    bool text_backspace_requested_ = false;
+    bool text_enter_was_down_ = false;
+    bool text_enter_requested_ = false;
 };
 
 }  // namespace blockheads

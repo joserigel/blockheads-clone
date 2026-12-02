@@ -486,13 +486,47 @@ struct PauseLayout {
 PauseLayout ComputePauseLayout(int win_w, int win_h) noexcept {
     PauseLayout p;
     const float pw = 320.0F;
-    const float ph = 350.0F;
+    const float ph = 382.0F;
     p.panel = Rect{SnapPx((static_cast<float>(win_w) - pw) * 0.5F),
-                   SnapPx(std::max(60.0F, (static_cast<float>(win_h) - ph) * 0.34F)),
+                   SnapPx(std::max(54.0F, (static_cast<float>(win_h) - ph) * 0.30F)),
                    pw,
                    ph};
     p.close_btn = Rect{p.panel.x + pw - 28.0F, p.panel.y + 8.0F, 20.0F, 20.0F};
     return p;
+}
+
+struct LanLayout {
+    Rect panel{};
+    Rect close_btn{};
+    Rect host_btn{};
+    Rect scan_btn{};
+    Rect ip_box{};
+    Rect join_ip_btn{};
+    Rect disconnect_btn{};
+
+    Rect ServerRowRect(int idx) const noexcept {
+        return Rect{panel.x + 16.0F,
+                    panel.y + 124.0F + static_cast<float>(idx) * 34.0F,
+                    panel.w - 32.0F,
+                    28.0F};
+    }
+};
+
+LanLayout ComputeLanLayout(int win_w, int win_h) noexcept {
+    LanLayout l;
+    const float pw = 430.0F;
+    const float ph = 352.0F;
+    l.panel = Rect{SnapPx((static_cast<float>(win_w) - pw) * 0.5F),
+                   SnapPx(std::max(54.0F, (static_cast<float>(win_h) - ph) * 0.30F)),
+                   pw,
+                   ph};
+    l.close_btn = Rect{l.panel.x + pw - 28.0F, l.panel.y + 8.0F, 20.0F, 20.0F};
+    l.host_btn = Rect{l.panel.x + 16.0F, l.panel.y + 62.0F, 192.0F, 28.0F};
+    l.scan_btn = Rect{l.panel.x + 220.0F, l.panel.y + 62.0F, 194.0F, 28.0F};
+    l.ip_box = Rect{l.panel.x + 16.0F, l.panel.y + 270.0F, 276.0F, 28.0F};
+    l.join_ip_btn = Rect{l.panel.x + 300.0F, l.panel.y + 270.0F, 114.0F, 28.0F};
+    l.disconnect_btn = Rect{l.panel.x + 16.0F, l.panel.y + 308.0F, pw - 32.0F, 28.0F};
+    return l;
 }
 
 Rect PaintPrevBtnRect(int win_w, int win_h) noexcept {
@@ -886,6 +920,28 @@ bool Hud::IsPauseMenuOpen() const noexcept {
     return pause_menu_open_;
 }
 
+void Hud::OpenLanMenu() noexcept {
+    lan_menu_open_ = true;
+    pause_menu_open_ = false;
+}
+
+void Hud::CloseLanMenu() noexcept {
+    lan_menu_open_ = false;
+    lan_ip_editing_ = false;
+}
+
+bool Hud::IsLanMenuOpen() const noexcept {
+    return lan_menu_open_;
+}
+
+bool Hud::IsLanIpEditing() const noexcept {
+    return lan_menu_open_ && lan_ip_editing_;
+}
+
+void Hud::SetLanIpEditing(bool editing) noexcept {
+    lan_ip_editing_ = editing;
+}
+
 void Hud::OpenStation(int x, int y, MidgroundType type) noexcept {
     station_open_ = true;
     station_x_ = x;
@@ -949,6 +1005,10 @@ bool Hud::CloseTopPanel() noexcept {
         pause_menu_open_ = false;
         return true;
     }
+    if (lan_menu_open_) {
+        CloseLanMenu();
+        return true;
+    }
     if (help_open_) {
         help_open_ = false;
         return true;
@@ -976,18 +1036,36 @@ bool Hud::CloseTopPanel() noexcept {
     return false;
 }
 
+std::vector<int> CollectOwnedWorkerIndices(const WorkerManager* workers,
+                                         std::uint32_t local_player_id) {
+    if (workers == nullptr) {
+        return {};
+    }
+    std::vector<int> out;
+    for (int i = 0; i < workers->Count(); ++i) {
+        if (local_player_id == 0U ||
+            workers->At(i).OwnerPlayerId() == local_player_id) {
+            out.push_back(i);
+        }
+    }
+    return out;
+}
+
 bool Hud::IsPointOverHud(float mouse_x,
                          float mouse_y,
                          int win_width,
                          int win_height,
                          const Worker& worker,
                          const WorkerManager* workers,
-                         bool camera_mode) const noexcept {
+                         bool camera_mode,
+                         std::uint32_t local_player_id) const noexcept {
     if (camera_mode) {
         return false;
     }
-    const int worker_count = (workers != nullptr) ? workers->Count() : 1;
-    for (int i = 0; i < worker_count; ++i) {
+    const std::vector<int> owned = CollectOwnedWorkerIndices(workers, local_player_id);
+    const int portrait_count =
+        (workers != nullptr) ? static_cast<int>(owned.size()) : 1;
+    for (int i = 0; i < portrait_count; ++i) {
         if (PortraitRectFor(i).Contains(mouse_x, mouse_y)) {
             return true;
         }
@@ -1022,10 +1100,13 @@ bool Hud::IsPointOverHud(float mouse_x,
             }
         }
     }
-    if (profile_open_ && ComputeProfileLayout(worker_count).panel.Contains(mouse_x, mouse_y)) {
+    if (profile_open_ && ComputeProfileLayout(portrait_count).panel.Contains(mouse_x, mouse_y)) {
         return true;
     }
     if (pause_menu_open_ && ComputePauseLayout(win_width, win_height).panel.Contains(mouse_x, mouse_y)) {
+        return true;
+    }
+    if (lan_menu_open_ && ComputeLanLayout(win_width, win_height).panel.Contains(mouse_x, mouse_y)) {
         return true;
     }
     if (trade_open_ && ComputeTradeLayout(win_width, win_height).panel.Contains(mouse_x, mouse_y)) {
@@ -1057,12 +1138,26 @@ bool Hud::HandleClick(float mouse_x,
                       StorageManager* storage,
                       EconomyManager* economy,
                       GameRules* rules,
-                      HudActionResult* out_action) {
-    const int worker_count = (workers != nullptr) ? workers->Count() : 1;
-    for (int i = 0; i < worker_count; ++i) {
+                      HudActionResult* out_action,
+                      std::uint32_t local_player_id,
+                      std::vector<PlayerCommand>* out_commands) {
+    const std::vector<int> owned =
+        CollectOwnedWorkerIndices(workers, local_player_id);
+    const int portrait_count =
+        (workers != nullptr) ? static_cast<int>(owned.size()) : 1;
+    const int active_idx = (workers != nullptr) ? workers->ActiveIndex() : 0;
+    auto push_cmd = [&](const PlayerCommand& cmd) {
+        if (out_commands != nullptr) {
+            out_commands->push_back(cmd);
+        }
+    };
+    const bool remote_mode = (out_commands != nullptr);
+
+    for (int i = 0; i < portrait_count; ++i) {
         if (PortraitRectFor(i).Contains(mouse_x, mouse_y)) {
-            if (workers != nullptr && i != workers->ActiveIndex()) {
-                workers->SelectWorker(i);
+            const int target_idx = (workers != nullptr) ? owned[static_cast<std::size_t>(i)] : 0;
+            if (workers != nullptr && target_idx != workers->ActiveIndex()) {
+                workers->SelectWorker(target_idx);
             } else {
                 ToggleProfile();
             }
@@ -1101,23 +1196,28 @@ bool Hud::HandleClick(float mouse_x,
         }
         if (out_action != nullptr) {
             if (p.ButtonRect(0).Contains(mouse_x, mouse_y)) {
-                out_action->request_save = true;
+                OpenLanMenu();
+                out_action->lan_scan = true;
                 return true;
             }
             if (p.ButtonRect(1).Contains(mouse_x, mouse_y)) {
-                out_action->request_load = true;
+                out_action->request_save = true;
                 return true;
             }
             if (p.ButtonRect(2).Contains(mouse_x, mouse_y)) {
-                out_action->toggle_audio_mute = true;
+                out_action->request_load = true;
                 return true;
             }
             if (p.ButtonRect(3).Contains(mouse_x, mouse_y)) {
+                out_action->toggle_audio_mute = true;
+                return true;
+            }
+            if (p.ButtonRect(4).Contains(mouse_x, mouse_y)) {
                 out_action->toggle_camera_mode = true;
                 pause_menu_open_ = false;
                 return true;
             }
-            if (p.ButtonRect(4).Contains(mouse_x, mouse_y) && rules != nullptr) {
+            if (p.ButtonRect(5).Contains(mouse_x, mouse_y) && rules != nullptr) {
                 if (rules->mode == GameMode::kNormal) {
                     out_action->apply_preset_expert = true;
                 } else if (rules->mode == GameMode::kExpert) {
@@ -1127,21 +1227,61 @@ bool Hud::HandleClick(float mouse_x,
                 }
                 return true;
             }
-            if (p.ButtonRect(5).Contains(mouse_x, mouse_y)) {
+            if (p.ButtonRect(6).Contains(mouse_x, mouse_y)) {
                 out_action->toggle_inf_health = true;
                 return true;
             }
-            if (p.ButtonRect(6).Contains(mouse_x, mouse_y)) {
+            if (p.ButtonRect(7).Contains(mouse_x, mouse_y)) {
                 help_open_ = true;
                 pause_menu_open_ = false;
                 return true;
             }
-            if (p.ButtonRect(7).Contains(mouse_x, mouse_y)) {
+            if (p.ButtonRect(8).Contains(mouse_x, mouse_y)) {
                 out_action->request_exit = true;
                 return true;
             }
         }
         if (p.panel.Contains(mouse_x, mouse_y)) {
+            return true;
+        }
+    }
+
+    if (lan_menu_open_) {
+        const LanLayout l = ComputeLanLayout(win_width, win_height);
+        if (l.close_btn.Contains(mouse_x, mouse_y)) {
+            CloseLanMenu();
+            return true;
+        }
+        if (l.ip_box.Contains(mouse_x, mouse_y)) {
+            lan_ip_editing_ = true;
+            return true;
+        }
+        lan_ip_editing_ = false;
+        if (out_action != nullptr) {
+            if (l.host_btn.Contains(mouse_x, mouse_y)) {
+                out_action->lan_host_toggle = true;
+                return true;
+            }
+            if (l.scan_btn.Contains(mouse_x, mouse_y)) {
+                out_action->lan_scan = true;
+                return true;
+            }
+            if (l.join_ip_btn.Contains(mouse_x, mouse_y)) {
+                out_action->lan_connect_direct = true;
+                return true;
+            }
+            if (l.disconnect_btn.Contains(mouse_x, mouse_y)) {
+                out_action->lan_disconnect = true;
+                return true;
+            }
+            for (int r = 0; r < 4; ++r) {
+                if (l.ServerRowRect(r).Contains(mouse_x, mouse_y)) {
+                    out_action->lan_join_server_index = r;
+                    return true;
+                }
+            }
+        }
+        if (l.panel.Contains(mouse_x, mouse_y)) {
             return true;
         }
     }
@@ -1176,7 +1316,16 @@ bool Hud::HandleClick(float mouse_x,
                 if (clicked_slot == moving_slot_) {
                     has_moving_slot_ = false;
                 } else {
-                    worker.Items().SwapOrMergeSlots(moving_slot_, clicked_slot);
+                    if (remote_mode) {
+                        PlayerCommand cmd;
+                        cmd.type = PlayerCommandType::kSwapSlots;
+                        cmd.worker_index = active_idx;
+                        cmd.slot_a = moving_slot_;
+                        cmd.slot_b = clicked_slot;
+                        push_cmd(cmd);
+                    } else {
+                        worker.Items().SwapOrMergeSlots(moving_slot_, clicked_slot);
+                    }
                     has_moving_slot_ = false;
                 }
             }
@@ -1189,7 +1338,16 @@ bool Hud::HandleClick(float mouse_x,
 
     for (int i = 0; i < kPrimarySlotCount; ++i) {
         if (HotbarSlotRect(win_width, win_height, i).Contains(mouse_x, mouse_y)) {
-            worker.Items().SelectPrimary(i);
+            if (remote_mode) {
+                PlayerCommand cmd;
+                cmd.type = PlayerCommandType::kSelectSlot;
+                cmd.worker_index = active_idx;
+                cmd.arg0 = i;
+                cmd.arg1 = -1;
+                push_cmd(cmd);
+            } else {
+                worker.Items().SelectPrimary(i);
+            }
             return true;
         }
     }
@@ -1199,7 +1357,16 @@ bool Hud::HandleClick(float mouse_x,
         for (int s = 0; s < kBasketSubSlotCount; ++s) {
             if (BasketSubSlotRect(win_width, win_height, active_p, s)
                     .Contains(mouse_x, mouse_y)) {
-                worker.Items().SelectBasketSubSlot(active_p, s);
+                if (remote_mode) {
+                    PlayerCommand cmd;
+                    cmd.type = PlayerCommandType::kSelectSlot;
+                    cmd.worker_index = active_idx;
+                    cmd.arg0 = active_p;
+                    cmd.arg1 = s;
+                    push_cmd(cmd);
+                } else {
+                    worker.Items().SelectBasketSubSlot(active_p, s);
+                }
                 return true;
             }
         }
@@ -1207,11 +1374,27 @@ bool Hud::HandleClick(float mouse_x,
 
     if (worker.Items().ActiveItemId() == ItemId::kPaintBucket) {
         if (PaintPrevBtnRect(win_width, win_height).Contains(mouse_x, mouse_y)) {
-            worker.CyclePaintColor(-1);
+            if (remote_mode) {
+                PlayerCommand cmd;
+                cmd.type = PlayerCommandType::kCyclePaint;
+                cmd.worker_index = active_idx;
+                cmd.arg0 = -1;
+                push_cmd(cmd);
+            } else {
+                worker.CyclePaintColor(-1);
+            }
             return true;
         }
         if (PaintNextBtnRect(win_width, win_height).Contains(mouse_x, mouse_y)) {
-            worker.CyclePaintColor(1);
+            if (remote_mode) {
+                PlayerCommand cmd;
+                cmd.type = PlayerCommandType::kCyclePaint;
+                cmd.worker_index = active_idx;
+                cmd.arg0 = 1;
+                push_cmd(cmd);
+            } else {
+                worker.CyclePaintColor(1);
+            }
             return true;
         }
     }
@@ -1251,7 +1434,12 @@ bool Hud::HandleClick(float mouse_x,
             return true;
         }
         if (tl.upgrade_btn.Contains(mouse_x, mouse_y)) {
-            if (economy->UpgradeTradePortal(worker.Items())) {
+            if (remote_mode) {
+                PlayerCommand cmd;
+                cmd.type = PlayerCommandType::kTradeUpgrade;
+                cmd.worker_index = active_idx;
+                push_cmd(cmd);
+            } else if (economy->UpgradeTradePortal(worker.Items())) {
                 ShowToast("TRADE PORTAL UPGRADED!");
             } else {
                 ShowToast("NEED MORE COINS OR GOLD INGOTS");
@@ -1265,7 +1453,13 @@ bool Hud::HandleClick(float mouse_x,
             for (int r = 0; r < rows_per_page && start + r < static_cast<int>(jobs.size()); ++r) {
                 if (TradeRowRect(tl, r).Contains(mouse_x, mouse_y)) {
                     const TradeJob& j = jobs[static_cast<std::size_t>(start + r)];
-                    if (economy->CompleteJob(j.id, worker.Items())) {
+                    if (remote_mode) {
+                        PlayerCommand cmd;
+                        cmd.type = PlayerCommandType::kTradeJob;
+                        cmd.worker_index = active_idx;
+                        cmd.arg0 = j.id;
+                        push_cmd(cmd);
+                    } else if (economy->CompleteJob(j.id, worker.Items())) {
                         ShowToast("JOB COMPLETED! COINS ADDED");
                     } else {
                         ShowToast("MISSING REQUIRED ITEMS FOR JOB");
@@ -1279,7 +1473,15 @@ bool Hud::HandleClick(float mouse_x,
             for (int r = 0; r < rows_per_page && start + r < static_cast<int>(catalog.size()); ++r) {
                 if (TradeRowRect(tl, r).Contains(mouse_x, mouse_y)) {
                     const ItemId item = catalog[static_cast<std::size_t>(start + r)];
-                    if (trade_tab_ == 0) {
+                    if (remote_mode) {
+                        PlayerCommand cmd;
+                        cmd.type = (trade_tab_ == 0) ? PlayerCommandType::kTradeBuy
+                                                     : PlayerCommandType::kTradeSell;
+                        cmd.worker_index = active_idx;
+                        cmd.arg0 = static_cast<std::int32_t>(item);
+                        cmd.arg1 = 1;
+                        push_cmd(cmd);
+                    } else if (trade_tab_ == 0) {
                         if (economy->BuyItem(item, 1, worker.Items(), *rules)) {
                             ShowToast(std::string("BOUGHT ") + GetItemInfo(item).name);
                         } else {
@@ -1315,9 +1517,19 @@ bool Hud::HandleClick(float mouse_x,
         const int actor_id = (workers != nullptr) ? (workers->ActiveIndex() + 1) : 1;
         ContainerInventory* ci =
             storage->OpenContainer(world, container_x_, container_y_, actor_id);
-        if (ci != nullptr) {
+        if (ci != nullptr || remote_mode) {
             for (int idx = 0; idx < kContainerSlotCount; ++idx) {
                 if (cl.SlotRect(idx).Contains(mouse_x, mouse_y)) {
+                    if (remote_mode) {
+                        PlayerCommand cmd;
+                        cmd.type = PlayerCommandType::kContainerClick;
+                        cmd.worker_index = active_idx;
+                        cmd.x = container_x_;
+                        cmd.y = container_y_;
+                        cmd.arg0 = idx;
+                        push_cmd(cmd);
+                        return true;
+                    }
                     const ItemStack cs = ci->Slot(idx);
                     if (!cs.Empty()) {
                         if (worker.Items().AddItem(cs.id, cs.count)) {
@@ -1340,30 +1552,63 @@ bool Hud::HandleClick(float mouse_x,
     }
 
     if (profile_open_) {
-        const ProfileLayout p = ComputeProfileLayout(worker_count);
+        const ProfileLayout p = ComputeProfileLayout(portrait_count);
         if (p.eat_btn.Contains(mouse_x, mouse_y)) {
-            worker.EatFirstAvailableFood();
+            if (remote_mode) {
+                PlayerCommand cmd;
+                cmd.type = PlayerCommandType::kEatFood;
+                cmd.worker_index = active_idx;
+                push_cmd(cmd);
+            } else {
+                worker.EatFirstAvailableFood();
+            }
             return true;
         }
         if (p.sleep_btn.Contains(mouse_x, mouse_y)) {
-            worker.StartSleepOnFloor();
+            if (remote_mode) {
+                PlayerCommand cmd;
+                cmd.type = PlayerCommandType::kSleepToggle;
+                cmd.worker_index = active_idx;
+                push_cmd(cmd);
+            } else {
+                worker.StartSleepOnFloor();
+            }
             return true;
         }
         if (p.med_btn.Contains(mouse_x, mouse_y)) {
             if (rules != nullptr && !rules->allow_meditation) {
                 ShowToast("MEDITATION DISABLED IN EXPERT MODE");
+            } else if (remote_mode) {
+                PlayerCommand cmd;
+                cmd.type = PlayerCommandType::kMeditate;
+                cmd.worker_index = active_idx;
+                push_cmd(cmd);
             } else {
                 worker.StartMeditate(rules);
             }
             return true;
         }
         if (p.style_btn.Contains(mouse_x, mouse_y)) {
-            worker.CycleAppearance();
+            if (remote_mode) {
+                PlayerCommand cmd;
+                cmd.type = PlayerCommandType::kCycleStyle;
+                cmd.worker_index = active_idx;
+                push_cmd(cmd);
+            } else {
+                worker.CycleAppearance();
+            }
             return true;
         }
         if (worker.IsRestingOrMeditating() &&
             p.wake_btn.Contains(mouse_x, mouse_y)) {
-            worker.WakeUp();
+            if (remote_mode) {
+                PlayerCommand cmd;
+                cmd.type = PlayerCommandType::kSleepToggle;
+                cmd.worker_index = active_idx;
+                push_cmd(cmd);
+            } else {
+                worker.WakeUp();
+            }
             return true;
         }
         if (p.panel.Contains(mouse_x, mouse_y)) {
@@ -1402,7 +1647,14 @@ bool Hud::HandleClick(float mouse_x,
         }
         if (station_type_ == MidgroundType::kPortal && workers != nullptr &&
             s.recruit_btn.Contains(mouse_x, mouse_y)) {
-            if (workers->RecruitAtPortal(world, SpawnLocation{station_x_, station_y_}, rules)) {
+            if (remote_mode) {
+                PlayerCommand cmd;
+                cmd.type = PlayerCommandType::kRecruitWorker;
+                cmd.worker_index = active_idx;
+                cmd.x = station_x_;
+                cmd.y = station_y_;
+                push_cmd(cmd);
+            } else if (workers->RecruitAtPortal(world, SpawnLocation{station_x_, station_y_}, rules)) {
                 ShowToast("RECRUITED NEW BLOCKHEAD!");
             } else {
                 ShowToast("NEED REQUIRED TIME CRYSTALS & FRUIT");
@@ -1432,7 +1684,18 @@ bool Hud::HandleClick(float mouse_x,
                 selected_recipe_index_, 0, static_cast<int>(recipes.size()) - 1);
             const Recipe& chosen = recipes[static_cast<std::size_t>(idx)];
             const int qty = chosen.is_upgrade ? 1 : craft_quantity_;
-            if (worker.QueueCraft(world, station_x_, station_y_, chosen, qty)) {
+            if (remote_mode) {
+                PlayerCommand cmd;
+                cmd.type = PlayerCommandType::kCraft;
+                cmd.worker_index = active_idx;
+                cmd.x = station_x_;
+                cmd.y = station_y_;
+                cmd.arg0 = static_cast<std::int32_t>(station_type_);
+                cmd.arg1 = idx;
+                cmd.arg2 = qty;
+                push_cmd(cmd);
+                CloseStation();
+            } else if (worker.QueueCraft(world, station_x_, station_y_, chosen, qty)) {
                 CloseStation();
             } else {
                 ShowToast("CANNOT CRAFT (CHECK ITEMS/POWER)");
@@ -1453,17 +1716,31 @@ bool Hud::HandleRightClick(float mouse_x,
                            int win_height,
                            Worker& worker,
                            const World* world,
-                           StorageManager* storage) {
+                           StorageManager* storage,
+                           WorkerManager* workers,
+                           std::vector<PlayerCommand>* out_commands) {
     if (has_moving_slot_) {
         has_moving_slot_ = false;
         return true;
     }
+    const bool remote_mode = (out_commands != nullptr);
+    const int active_idx = (workers != nullptr) ? workers->ActiveIndex() : 0;
     SlotRef hovered{};
     if (FindHoveredSlot(mouse_x, mouse_y, win_width, win_height, inventory_open_, worker, hovered)) {
         if (container_open_ && world != nullptr && storage != nullptr &&
             hovered.kind != SlotRef::Kind::kWearable) {
             const ItemStack st = worker.Items().GetSlotStack(hovered);
             if (!st.Empty() && st.id != ItemId::kBasket) {
+                if (remote_mode) {
+                    PlayerCommand cmd;
+                    cmd.type = PlayerCommandType::kContainerStoreSlot;
+                    cmd.worker_index = active_idx;
+                    cmd.x = container_x_;
+                    cmd.y = container_y_;
+                    cmd.slot_a = hovered;
+                    out_commands->push_back(cmd);
+                    return true;
+                }
                 if (ContainerInventory* ci =
                         storage->OpenContainer(*world, container_x_, container_y_)) {
                     if (ci->AddItem(st.id, st.count)) {
@@ -1473,10 +1750,18 @@ bool Hud::HandleRightClick(float mouse_x,
                 }
             }
         }
-        worker.QuickUseSlot(hovered);
+        if (remote_mode) {
+            PlayerCommand cmd;
+            cmd.type = PlayerCommandType::kQuickUseSlot;
+            cmd.worker_index = active_idx;
+            cmd.slot_a = hovered;
+            out_commands->push_back(cmd);
+        } else {
+            worker.QuickUseSlot(hovered);
+        }
         return true;
     }
-    return IsPointOverHud(mouse_x, mouse_y, win_width, win_height, worker);
+    return IsPointOverHud(mouse_x, mouse_y, win_width, win_height, worker, workers);
 }
 
 std::vector<BlockVertex> Hud::BuildVertices(int win_width,
@@ -1494,15 +1779,19 @@ std::vector<BlockVertex> Hud::BuildVertices(int win_width,
 
     const SurvivalStats& stats = worker.Survival();
 
-    // 1. Top-left Blockhead Portraits (1..5) + HP / Happiness / Energy / Air bars.
-    const int worker_count = (ctx.workers != nullptr) ? ctx.workers->Count() : 1;
+    // 1. Top-left Blockhead Portraits (owned by local player) + HP / Happiness / Energy / Air bars.
+    const std::vector<int> owned =
+        CollectOwnedWorkerIndices(ctx.workers, ctx.local_player_id);
+    const int portrait_count =
+        (ctx.workers != nullptr) ? static_cast<int>(owned.size()) : 1;
     const int active_idx = (ctx.workers != nullptr) ? ctx.workers->ActiveIndex() : 0;
-    for (int i = 0; i < worker_count; ++i) {
-        const Worker& pw = (ctx.workers != nullptr) ? ctx.workers->At(i) : worker;
+    for (int i = 0; i < portrait_count; ++i) {
+        const int widx = (ctx.workers != nullptr) ? owned[static_cast<std::size_t>(i)] : 0;
+        const Worker& pw = (ctx.workers != nullptr) ? ctx.workers->At(widx) : worker;
         const SurvivalStats& pstats = pw.Survival();
         const WorkerAppearance& app = pw.Appearance();
         const Rect portrait = PortraitRectFor(i);
-        const bool is_act = (i == active_idx);
+        const bool is_act = (widx == active_idx);
         AppendPanel(out, portrait,
                     is_act ? ColorRgba{0.09F, 0.13F, 0.22F, 0.94F}
                            : ColorRgba{0.06F, 0.08F, 0.14F, 0.86F},
@@ -1606,6 +1895,27 @@ std::vector<BlockVertex> Hud::BuildVertices(int win_width,
                            ColorRgba{0.98F, 0.86F, 0.30F, 1.0F});
     }
 
+    if (ctx.lan_hosting || ctx.lan_connected || ctx.lan_connecting) {
+        char lan_buf[40];
+        if (ctx.lan_hosting) {
+            std::snprintf(lan_buf, sizeof(lan_buf), "UDP HOST :%u (%dP)",
+                          static_cast<unsigned>(ctx.lan_port),
+                          ctx.lan_player_count);
+        } else if (ctx.lan_connected) {
+            std::snprintf(lan_buf, sizeof(lan_buf), "LAN %dMS (%dP)",
+                          ctx.lan_rtt_ms,
+                          ctx.lan_player_count);
+        } else {
+            std::snprintf(lan_buf, sizeof(lan_buf), "LAN CONNECTING...");
+        }
+        const float badge_y = (time_scale > 1.5F) ? (time_box.y + 88.0F) : (time_box.y + 64.0F);
+        const Rect lbadge{time_box.x, badge_y, 200.0F, 20.0F};
+        AppendPanel(out, lbadge, ColorRgba{0.08F, 0.20F, 0.16F, 0.94F},
+                    ColorRgba{0.36F, 0.88F, 0.62F, 1.0F});
+        AppendTextCentered(out, lbadge, lbadge.y + 6.0F, 1, lan_buf,
+                           ColorRgba{0.76F, 0.98F, 0.84F, 1.0F});
+    }
+
     // Toast Notification Banner at top-center.
     if (toast_timer_ > 0.0F && !toast_message_.empty()) {
         const int tw = MeasureTextWidth(toast_message_.c_str(), 1);
@@ -1620,7 +1930,7 @@ std::vector<BlockVertex> Hud::BuildVertices(int win_width,
 
     // 2. Profile Panel (5 core stats + Meditate/Sleep/Eat/Style buttons).
     if (profile_open_) {
-        const ProfileLayout p = ComputeProfileLayout(worker_count);
+        const ProfileLayout p = ComputeProfileLayout(portrait_count);
         AppendPanel(out, p.panel, ColorRgba{0.07F, 0.09F, 0.16F, 0.95F},
                     ColorRgba{0.42F, 0.54F, 0.74F, 1.0F});
         AppendTextShadowed(out, p.panel.x + 10.0F, p.panel.y + 10.0F, 1,
@@ -1897,7 +2207,8 @@ std::vector<BlockVertex> Hud::BuildVertices(int win_width,
         char ih_lbl[40];
         std::snprintf(ih_lbl, sizeof(ih_lbl), "INFINITE HEALTH: %s",
                       (ctx.rules != nullptr && ctx.rules->infinite_health) ? "ON" : "OFF");
-        const std::array<const char*, 8> labels = {{
+        const std::array<const char*, 9> labels = {{
+            "LAN MULTIPLAYER (UDP)",
             "SAVE WORLD [F5]",
             "LOAD WORLD [F9]",
             ctx.audio_muted ? "AUDIO: MUTED" : "AUDIO: ON",
@@ -1907,17 +2218,111 @@ std::vector<BlockVertex> Hud::BuildVertices(int win_width,
             "CONTROLS & GUIDE [H]",
             "EXIT GAME",
         }};
-        for (int i = 0; i < 8; ++i) {
+        for (int i = 0; i < 9; ++i) {
             const Rect br = p.ButtonRect(i);
-            const bool is_exit = (i == 7);
+            const bool is_exit = (i == 8);
+            const bool is_lan = (i == 0);
             AppendPanel(out, br,
                         is_exit ? ColorRgba{0.40F, 0.14F, 0.16F, 0.95F}
-                                : ColorRgba{0.13F, 0.18F, 0.28F, 0.95F},
+                                : (is_lan ? ColorRgba{0.12F, 0.28F, 0.24F, 0.95F}
+                                          : ColorRgba{0.13F, 0.18F, 0.28F, 0.95F}),
                         is_exit ? ColorRgba{0.92F, 0.38F, 0.38F, 1.0F}
-                                : ColorRgba{0.42F, 0.56F, 0.78F, 1.0F}, 1.5F);
+                                : (is_lan ? ColorRgba{0.38F, 0.86F, 0.64F, 1.0F}
+                                          : ColorRgba{0.42F, 0.56F, 0.78F, 1.0F}), 1.5F);
             AppendTextCentered(out, br, br.y + 9.0F, 1, labels[static_cast<std::size_t>(i)],
                                {0.98F, 0.98F, 1.0F, 1.0F});
         }
+    }
+
+    // 3b-2. LAN Multiplayer (UDP) Modal.
+    if (lan_menu_open_) {
+        const LanLayout l = ComputeLanLayout(win_width, win_height);
+        AppendPanel(out, l.panel, {0.06F, 0.08F, 0.15F, 0.96F}, {0.38F, 0.84F, 0.66F, 1.0F});
+        AppendTextShadowed(out, l.panel.x + 16.0F, l.panel.y + 10.0F, 2, "LAN MULTIPLAYER",
+                           {0.76F, 0.98F, 0.86F, 1.0F});
+        DrawCloseBtn(out, l.close_btn);
+
+        char status_buf[64];
+        if (ctx.lan_hosting) {
+            std::snprintf(status_buf, sizeof(status_buf),
+                          "STATUS: HOSTING UDP :%u (%d PLAYERS)",
+                          static_cast<unsigned>(ctx.lan_port), ctx.lan_player_count);
+        } else if (ctx.lan_connected) {
+            std::snprintf(status_buf, sizeof(status_buf),
+                          "STATUS: CONNECTED (%dMS, %d PLAYERS)",
+                          ctx.lan_rtt_ms, ctx.lan_player_count);
+        } else if (ctx.lan_connecting) {
+            std::snprintf(status_buf, sizeof(status_buf), "STATUS: CONNECTING TO SERVER...");
+        } else {
+            std::snprintf(status_buf, sizeof(status_buf), "STATUS: OFFLINE / SINGLEPLAYER");
+        }
+        AppendTextShadowed(out, l.panel.x + 16.0F, l.panel.y + 40.0F, 1, status_buf,
+                           {0.90F, 0.94F, 1.0F, 1.0F});
+
+        const char* host_lbl = ctx.lan_hosting ? "STOP HOSTING" : "HOST LAN GAME";
+        AppendPanel(out, l.host_btn,
+                    ctx.lan_hosting ? ColorRgba{0.38F, 0.18F, 0.14F, 0.95F}
+                                    : ColorRgba{0.14F, 0.34F, 0.24F, 0.95F},
+                    ctx.lan_hosting ? ColorRgba{0.94F, 0.46F, 0.36F, 1.0F}
+                                    : ColorRgba{0.42F, 0.88F, 0.62F, 1.0F}, 1.5F);
+        AppendTextCentered(out, l.host_btn, l.host_btn.y + 10.0F, 1, host_lbl, {1, 1, 1, 1});
+
+        AppendPanel(out, l.scan_btn, {0.14F, 0.22F, 0.36F, 0.95F}, {0.46F, 0.72F, 0.98F, 1.0F}, 1.5F);
+        AppendTextCentered(out, l.scan_btn, l.scan_btn.y + 10.0F, 1, "SCAN LAN SERVERS", {1, 1, 1, 1});
+
+        AppendTextShadowed(out, l.panel.x + 16.0F, l.panel.y + 104.0F, 1,
+                           "DISCOVERED LAN GAMES (CLICK TO JOIN):",
+                           {0.76F, 0.88F, 0.98F, 1.0F});
+
+        const int srv_count = (ctx.lan_servers != nullptr)
+                                  ? static_cast<int>(std::min<std::size_t>(4U, ctx.lan_servers->size()))
+                                  : 0;
+        for (int i = 0; i < 4; ++i) {
+            const Rect sr = l.ServerRowRect(i);
+            if (i < srv_count) {
+                const LanServerInfo& s = (*ctx.lan_servers)[static_cast<std::size_t>(i)];
+                const bool hov = sr.Contains(ctx.mouse_x, ctx.mouse_y);
+                AppendPanel(out, sr,
+                            hov ? ColorRgba{0.18F, 0.30F, 0.42F, 0.95F}
+                                : ColorRgba{0.11F, 0.15F, 0.24F, 0.94F},
+                            {0.44F, 0.74F, 0.92F, 1.0F}, 1.5F);
+                char row_txt[96];
+                std::snprintf(row_txt, sizeof(row_txt), "%s | %s | %uP | %s",
+                              s.server_name.c_str(), s.mode_name.c_str(),
+                              static_cast<unsigned>(s.player_count),
+                              s.address.ToString().c_str());
+                AppendTextShadowed(out, sr.x + 8.0F, sr.y + 10.0F, 1, row_txt, {1, 1, 1, 1});
+            } else {
+                AppendPanel(out, sr, {0.08F, 0.10F, 0.16F, 0.75F}, {0.22F, 0.28F, 0.40F, 0.8F}, 1.0F);
+                if (i == 0 && srv_count == 0) {
+                    AppendTextShadowed(out, sr.x + 8.0F, sr.y + 10.0F, 1,
+                                       "NO LAN SERVERS FOUND YET...",
+                                       {0.58F, 0.66F, 0.78F, 1.0F});
+                }
+            }
+        }
+
+        AppendPanel(out, l.ip_box,
+                    lan_ip_editing_ ? ColorRgba{0.14F, 0.20F, 0.32F, 0.98F}
+                                    : ColorRgba{0.09F, 0.12F, 0.20F, 0.95F},
+                    lan_ip_editing_ ? ColorRgba{0.98F, 0.84F, 0.28F, 1.0F}
+                                    : ColorRgba{0.42F, 0.56F, 0.78F, 1.0F}, 1.5F);
+        std::string ip_disp = "IP: " + ctx.lan_direct_ip + (lan_ip_editing_ ? "_" : "");
+        AppendTextShadowed(out, l.ip_box.x + 8.0F, l.ip_box.y + 10.0F, 1,
+                           ip_disp.c_str(), {0.98F, 0.98F, 1.0F, 1.0F});
+
+        AppendPanel(out, l.join_ip_btn, {0.16F, 0.34F, 0.26F, 0.95F}, {0.42F, 0.86F, 0.64F, 1.0F}, 1.5F);
+        AppendTextCentered(out, l.join_ip_btn, l.join_ip_btn.y + 10.0F, 1, "JOIN IP", {1, 1, 1, 1});
+
+        AppendPanel(out, l.disconnect_btn,
+                    (ctx.lan_connected || ctx.lan_connecting)
+                        ? ColorRgba{0.40F, 0.16F, 0.16F, 0.95F}
+                        : ColorRgba{0.14F, 0.16F, 0.22F, 0.85F},
+                    (ctx.lan_connected || ctx.lan_connecting)
+                        ? ColorRgba{0.92F, 0.40F, 0.40F, 1.0F}
+                        : ColorRgba{0.30F, 0.36F, 0.48F, 0.85F}, 1.5F);
+        AppendTextCentered(out, l.disconnect_btn, l.disconnect_btn.y + 10.0F, 1,
+                           "DISCONNECT TO SINGLEPLAYER", {0.96F, 0.96F, 0.98F, 1.0F});
     }
 
     SlotRef hovered_slot{};

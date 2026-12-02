@@ -38,7 +38,7 @@ else()
     message(FATAL_ERROR "The GLM package was found but did not export a known CMake target or include path")
 endif()
 
-# Pure simulation library (world, terrain, lighting, clock, meshing, camera, pathfinding, survival, crafting, workers, ecosystem, economy, audio, persistence).
+# Pure simulation library (world, terrain, lighting, clock, meshing, camera, pathfinding, survival, crafting, workers, ecosystem, economy, audio, persistence, networking).
 add_library(blockheads_sim STATIC
     src/audio.cpp
     src/camera.cpp
@@ -52,6 +52,10 @@ add_library(blockheads_sim STATIC
     src/game_rules.cpp
     src/inventory.cpp
     src/lighting.cpp
+    src/net_messages.cpp
+    src/net_protocol.cpp
+    src/net_session.cpp
+    src/net_socket.cpp
     src/paint.cpp
     src/pathfinder.cpp
     src/persistence.cpp
@@ -66,6 +70,9 @@ add_library(blockheads_sim STATIC
 )
 target_include_directories(blockheads_sim PUBLIC src)
 target_link_libraries(blockheads_sim PUBLIC blockheads_math)
+if(WIN32)
+    target_link_libraries(blockheads_sim PUBLIC ws2_32)
+endif()
 
 # Link this target from game targets to use OpenGL, GLEW, GLM, and Assimp.
 add_library(blockheads_graphics_dependencies INTERFACE)
@@ -106,6 +113,12 @@ target_link_libraries(blockheads PRIVATE blockheads_sim blockheads_graphics_depe
 if(WIN32)
     target_link_libraries(blockheads PRIVATE winmm)
 endif()
+
+add_executable(blockheads_server
+    src/server_main.cpp
+)
+target_include_directories(blockheads_server PRIVATE src)
+target_link_libraries(blockheads_server PRIVATE blockheads_sim)
 
 include(CTest)
 if(BUILD_TESTING)
@@ -150,4 +163,10 @@ if(BUILD_TESTING)
     )
     target_link_libraries(blockheads_phase7_tests PRIVATE blockheads_sim)
     add_test(NAME blockheads_phase7_tests COMMAND blockheads_phase7_tests)
+
+    add_executable(blockheads_net_tests
+        tests/net_tests.cpp
+    )
+    target_link_libraries(blockheads_net_tests PRIVATE blockheads_sim)
+    add_test(NAME blockheads_net_tests COMMAND blockheads_net_tests)
 endif()

@@ -30,6 +30,7 @@ void Input::Attach(GLFWwindow* window) noexcept {
     if (window_ != nullptr) {
         glfwSetWindowUserPointer(window_, this);
         glfwSetScrollCallback(window_, &Input::ScrollCallback);
+        glfwSetCharCallback(window_, &Input::CharCallback);
     }
 }
 
@@ -44,111 +45,120 @@ void Input::Update(Camera& camera, float dt, bool block_scroll_zoom) noexcept {
         escape_requested_ = true;
     }
 
-    const bool recenter_down =
-        IsAnyKeyPressed(window_, GLFW_KEY_C, GLFW_KEY_HOME);
-    if (recenter_down && !recenter_key_was_down_) {
-        recenter_requested_ = true;
-    }
-    recenter_key_was_down_ = recenter_down;
-
-    if (PollEdgeTrigger(window_, GLFW_KEY_F, follow_key_was_down_)) {
-        follow_toggle_requested_ = true;
-    }
-    const bool clear_down =
-        IsAnyKeyPressed(window_, GLFW_KEY_X, GLFW_KEY_BACKSPACE);
-    if (clear_down && !clear_key_was_down_) {
-        clear_queue_requested_ = true;
-    }
-    clear_key_was_down_ = clear_down;
-
-    if (PollEdgeTrigger(window_, GLFW_KEY_N, day_night_key_was_down_)) {
-        day_night_toggle_requested_ = true;
-    }
-    if (PollEdgeTrigger(window_, GLFW_KEY_P, profile_key_was_down_)) {
-        profile_toggle_requested_ = true;
-    }
-    const bool inv_down = IsAnyKeyPressed(window_, GLFW_KEY_I, GLFW_KEY_TAB);
-    if (inv_down && !inventory_key_was_down_) {
-        inventory_toggle_requested_ = true;
-    }
-    inventory_key_was_down_ = inv_down;
-
-    const bool help_down = IsAnyKeyPressed(window_, GLFW_KEY_H, GLFW_KEY_F1);
-    if (help_down && !help_key_was_down_) {
-        help_toggle_requested_ = true;
-    }
-    help_key_was_down_ = help_down;
-
-    if (PollEdgeTrigger(window_, GLFW_KEY_F2, camera_mode_was_down_)) {
-        camera_mode_requested_ = true;
-    }
-    if (PollEdgeTrigger(window_, GLFW_KEY_F5, save_was_down_)) {
-        save_requested_ = true;
-    }
-    if (PollEdgeTrigger(window_, GLFW_KEY_F9, load_was_down_)) {
-        load_requested_ = true;
-    }
-
-    if (PollEdgeTrigger(window_, GLFW_KEY_Q, basket_cycle_key_was_down_)) {
-        basket_cycle_requested_ = true;
-    }
-    if (PollEdgeTrigger(window_, GLFW_KEY_LEFT_BRACKET, paint_prev_was_down_)) {
-        paint_cycle_delta_ -= 1;
-    }
-    if (PollEdgeTrigger(window_, GLFW_KEY_RIGHT_BRACKET, paint_next_was_down_)) {
-        paint_cycle_delta_ += 1;
-    }
-    if (PollEdgeTrigger(window_, GLFW_KEY_G, next_worker_was_down_)) {
-        next_worker_requested_ = true;
-    }
-    if (PollEdgeTrigger(window_, GLFW_KEY_E, eat_key_was_down_)) {
-        eat_requested_ = true;
-    }
-    if (PollEdgeTrigger(window_, GLFW_KEY_M, meditate_key_was_down_)) {
-        meditate_requested_ = true;
-    }
-    if (PollEdgeTrigger(window_, GLFW_KEY_Z, sleep_key_was_down_)) {
-        sleep_toggle_requested_ = true;
-    }
-
-    time_fast_forward_held_ = (glfwGetKey(window_, GLFW_KEY_T) == GLFW_PRESS);
-
-    constexpr std::array<int, kPrimarySlotCount> kSlotKeys = {{
-        GLFW_KEY_1,
-        GLFW_KEY_2,
-        GLFW_KEY_3,
-        GLFW_KEY_4,
-        GLFW_KEY_5,
-        GLFW_KEY_6,
-        GLFW_KEY_7,
-    }};
-    for (int i = 0; i < kPrimarySlotCount; ++i) {
-        if (glfwGetKey(window_, kSlotKeys[static_cast<std::size_t>(i)]) ==
-            GLFW_PRESS) {
-            selected_hotbar_slot_ = i;
-            hotbar_slot_pending_ = true;
+    if (text_capture_enabled_) {
+        if (PollEdgeTrigger(window_, GLFW_KEY_BACKSPACE, text_backspace_was_down_)) {
+            text_backspace_requested_ = true;
         }
-    }
+        if (PollEdgeTrigger(window_, GLFW_KEY_ENTER, text_enter_was_down_)) {
+            text_enter_requested_ = true;
+        }
+    } else {
+        const bool recenter_down =
+            IsAnyKeyPressed(window_, GLFW_KEY_C, GLFW_KEY_HOME);
+        if (recenter_down && !recenter_key_was_down_) {
+            recenter_requested_ = true;
+        }
+        recenter_key_was_down_ = recenter_down;
 
-    float pan_dir_x = 0.0F;
-    float pan_dir_y = 0.0F;
-    if (IsAnyKeyPressed(window_, GLFW_KEY_A, GLFW_KEY_LEFT)) {
-        pan_dir_x -= 1.0F;
-    }
-    if (IsAnyKeyPressed(window_, GLFW_KEY_D, GLFW_KEY_RIGHT)) {
-        pan_dir_x += 1.0F;
-    }
-    if (IsAnyKeyPressed(window_, GLFW_KEY_S, GLFW_KEY_DOWN)) {
-        pan_dir_y -= 1.0F;
-    }
-    if (IsAnyKeyPressed(window_, GLFW_KEY_W, GLFW_KEY_UP)) {
-        pan_dir_y += 1.0F;
-    }
+        if (PollEdgeTrigger(window_, GLFW_KEY_F, follow_key_was_down_)) {
+            follow_toggle_requested_ = true;
+        }
+        const bool clear_down =
+            IsAnyKeyPressed(window_, GLFW_KEY_X, GLFW_KEY_BACKSPACE);
+        if (clear_down && !clear_key_was_down_) {
+            clear_queue_requested_ = true;
+        }
+        clear_key_was_down_ = clear_down;
 
-    if (pan_dir_x != 0.0F || pan_dir_y != 0.0F) {
-        const float pan_speed = camera.VisibleHeight() * 0.90F * dt;
-        camera.Pan(pan_dir_x * pan_speed, pan_dir_y * pan_speed);
-        did_manual_pan_ = true;
+        if (PollEdgeTrigger(window_, GLFW_KEY_N, day_night_key_was_down_)) {
+            day_night_toggle_requested_ = true;
+        }
+        if (PollEdgeTrigger(window_, GLFW_KEY_P, profile_key_was_down_)) {
+            profile_toggle_requested_ = true;
+        }
+        const bool inv_down = IsAnyKeyPressed(window_, GLFW_KEY_I, GLFW_KEY_TAB);
+        if (inv_down && !inventory_key_was_down_) {
+            inventory_toggle_requested_ = true;
+        }
+        inventory_key_was_down_ = inv_down;
+
+        const bool help_down = IsAnyKeyPressed(window_, GLFW_KEY_H, GLFW_KEY_F1);
+        if (help_down && !help_key_was_down_) {
+            help_toggle_requested_ = true;
+        }
+        help_key_was_down_ = help_down;
+
+        if (PollEdgeTrigger(window_, GLFW_KEY_F2, camera_mode_was_down_)) {
+            camera_mode_requested_ = true;
+        }
+        if (PollEdgeTrigger(window_, GLFW_KEY_F5, save_was_down_)) {
+            save_requested_ = true;
+        }
+        if (PollEdgeTrigger(window_, GLFW_KEY_F9, load_was_down_)) {
+            load_requested_ = true;
+        }
+
+        if (PollEdgeTrigger(window_, GLFW_KEY_Q, basket_cycle_key_was_down_)) {
+            basket_cycle_requested_ = true;
+        }
+        if (PollEdgeTrigger(window_, GLFW_KEY_LEFT_BRACKET, paint_prev_was_down_)) {
+            paint_cycle_delta_ -= 1;
+        }
+        if (PollEdgeTrigger(window_, GLFW_KEY_RIGHT_BRACKET, paint_next_was_down_)) {
+            paint_cycle_delta_ += 1;
+        }
+        if (PollEdgeTrigger(window_, GLFW_KEY_G, next_worker_was_down_)) {
+            next_worker_requested_ = true;
+        }
+        if (PollEdgeTrigger(window_, GLFW_KEY_E, eat_key_was_down_)) {
+            eat_requested_ = true;
+        }
+        if (PollEdgeTrigger(window_, GLFW_KEY_M, meditate_key_was_down_)) {
+            meditate_requested_ = true;
+        }
+        if (PollEdgeTrigger(window_, GLFW_KEY_Z, sleep_key_was_down_)) {
+            sleep_toggle_requested_ = true;
+        }
+
+        time_fast_forward_held_ = (glfwGetKey(window_, GLFW_KEY_T) == GLFW_PRESS);
+
+        constexpr std::array<int, kPrimarySlotCount> kSlotKeys = {{
+            GLFW_KEY_1,
+            GLFW_KEY_2,
+            GLFW_KEY_3,
+            GLFW_KEY_4,
+            GLFW_KEY_5,
+            GLFW_KEY_6,
+            GLFW_KEY_7,
+        }};
+        for (int i = 0; i < kPrimarySlotCount; ++i) {
+            if (glfwGetKey(window_, kSlotKeys[static_cast<std::size_t>(i)]) ==
+                GLFW_PRESS) {
+                selected_hotbar_slot_ = i;
+                hotbar_slot_pending_ = true;
+            }
+        }
+
+        float pan_dir_x = 0.0F;
+        float pan_dir_y = 0.0F;
+        if (IsAnyKeyPressed(window_, GLFW_KEY_A, GLFW_KEY_LEFT)) {
+            pan_dir_x -= 1.0F;
+        }
+        if (IsAnyKeyPressed(window_, GLFW_KEY_D, GLFW_KEY_RIGHT)) {
+            pan_dir_x += 1.0F;
+        }
+        if (IsAnyKeyPressed(window_, GLFW_KEY_S, GLFW_KEY_DOWN)) {
+            pan_dir_y -= 1.0F;
+        }
+        if (IsAnyKeyPressed(window_, GLFW_KEY_W, GLFW_KEY_UP)) {
+            pan_dir_y += 1.0F;
+        }
+
+        if (pan_dir_x != 0.0F || pan_dir_y != 0.0F) {
+            const float pan_speed = camera.VisibleHeight() * 0.90F * dt;
+            camera.Pan(pan_dir_x * pan_speed, pan_dir_y * pan_speed);
+            did_manual_pan_ = true;
+        }
     }
 
     double cursor_x = 0.0;
@@ -442,12 +452,41 @@ bool Input::DidManualPan() const noexcept {
     return did_manual_pan_;
 }
 
+void Input::SetTextCaptureEnabled(bool enabled) noexcept {
+    if (!enabled) {
+        typed_chars_.clear();
+        text_backspace_requested_ = false;
+        text_enter_requested_ = false;
+    }
+    text_capture_enabled_ = enabled;
+}
+
+bool Input::ConsumeTypedText(std::string& out_chars,
+                             bool& out_backspace,
+                             bool& out_enter) {
+    out_chars = std::move(typed_chars_);
+    typed_chars_.clear();
+    out_backspace = text_backspace_requested_;
+    text_backspace_requested_ = false;
+    out_enter = text_enter_requested_;
+    text_enter_requested_ = false;
+    return !out_chars.empty() || out_backspace || out_enter;
+}
+
 void Input::ScrollCallback(GLFWwindow* window,
                            double,
                            double y_offset) noexcept {
     auto* input = static_cast<Input*>(glfwGetWindowUserPointer(window));
     if (input != nullptr) {
         input->pending_scroll_y_ += y_offset;
+    }
+}
+
+void Input::CharCallback(GLFWwindow* window, unsigned int codepoint) noexcept {
+    auto* input = static_cast<Input*>(glfwGetWindowUserPointer(window));
+    if (input != nullptr && input->text_capture_enabled_ &&
+        codepoint >= 32U && codepoint < 127U) {
+        input->typed_chars_.push_back(static_cast<char>(codepoint));
     }
 }
 

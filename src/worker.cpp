@@ -978,6 +978,36 @@ SpawnLocation Worker::PortalLocation() const noexcept {
     return portal_spawn_;
 }
 
+void Worker::SetOwnerPlayerId(std::uint32_t player_id) noexcept {
+    owner_player_id_ = (player_id == 0U) ? 1U : player_id;
+}
+
+std::uint32_t Worker::OwnerPlayerId() const noexcept {
+    return owner_player_id_;
+}
+
+void Worker::ApplyNetworkVisualState(float x,
+                                     float y,
+                                     int facing_dir,
+                                     float anim_time,
+                                     bool is_working,
+                                     float action_progress,
+                                     bool show_gear) noexcept {
+    initialized_ = true;
+    pos_x_ = x;
+    pos_y_ = y;
+    facing_dir_ = (facing_dir >= 0) ? 1 : -1;
+    anim_time_ = anim_time;
+    working_ = is_working;
+    action_duration_ = 1.0F;
+    action_elapsed_ = std::clamp(action_progress, 0.0F, 1.0F);
+    gear_indicator_timer_ = show_gear ? 0.25F : 0.0F;
+}
+
+void Worker::SetQueueForSync(std::deque<QueuedAction> queue) {
+    queue_ = std::move(queue);
+}
+
 TraversalCapabilities Worker::BuildTraversalCapabilities(
     const PowerNetwork* power) const noexcept {
     TraversalCapabilities caps;
