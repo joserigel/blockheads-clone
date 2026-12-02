@@ -102,6 +102,17 @@ public:
     int AppearancePreset() const noexcept;
     SpawnLocation PortalLocation() const noexcept;
 
+    void SetOwnerPlayerId(std::uint32_t player_id) noexcept;
+    std::uint32_t OwnerPlayerId() const noexcept;
+    void ApplyNetworkVisualState(float x,
+                                 float y,
+                                 int facing_dir,
+                                 float anim_time,
+                                 bool is_working,
+                                 float action_progress,
+                                 bool show_gear) noexcept;
+    void SetQueueForSync(std::deque<QueuedAction> queue);
+
     void ClearQueue() noexcept;
     void Update(World& world,
                 float dt,
@@ -166,6 +177,7 @@ private:
 
     bool initialized_ = false;
     bool consume_inventory_ = true;
+    std::uint32_t owner_player_id_ = 1U;
     Inventory inventory_;
     SurvivalStats survival_;
     WorkerAppearance appearance_{};

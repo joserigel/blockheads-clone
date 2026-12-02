@@ -8,11 +8,14 @@
 #include "world.hpp"
 #include "world_clock.hpp"
 
+#include <cstdint>
+#include <string>
 #include <vector>
 
 namespace blockheads {
 
 inline constexpr int kMaxBlockheads = 5;
+inline constexpr int kMaxNetworkWorkers = 64;
 
 class WorkerManager {
 public:
@@ -20,6 +23,18 @@ public:
                       SpawnLocation spawn,
                       SpawnLocation portal,
                       const GameRules* rules = nullptr);
+
+    int SpawnForPlayer(std::uint32_t player_id,
+                       const std::string& player_name,
+                       const World& world,
+                       SpawnLocation spawn,
+                       SpawnLocation portal,
+                       const GameRules* rules = nullptr);
+    int CountForOwner(std::uint32_t player_id) const noexcept;
+    std::vector<int> IndicesForOwner(std::uint32_t player_id) const;
+    bool SelectNextOwned(std::uint32_t player_id) noexcept;
+    bool EnsureActiveOwnedBy(std::uint32_t player_id) noexcept;
+    void RemoveWorkersForOwner(std::uint32_t player_id);
 
     int Count() const noexcept;
     int ActiveIndex() const noexcept;
@@ -33,10 +48,18 @@ public:
     void RestoreWorkers(std::vector<Worker> workers, int active_index);
 
     bool RecruitCostForNext(int& out_tc, ItemId& out_fruit) const noexcept;
+    bool RecruitCostForOwner(std::uint32_t player_id,
+                             int& out_tc,
+                             ItemId& out_fruit) const noexcept;
     bool CanRecruitNext() const noexcept;
     bool RecruitAtPortal(const World& world,
                          SpawnLocation portal,
                          const GameRules* rules = nullptr);
+    bool RecruitAtPortalForOwner(std::uint32_t player_id,
+                                 int actor_worker_idx,
+                                 const World& world,
+                                 SpawnLocation portal,
+                                 const GameRules* rules = nullptr);
 
     bool AllRestingOrMeditating() const noexcept;
     bool AnyNeedsAir() const noexcept;

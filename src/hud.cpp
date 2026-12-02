@@ -433,6 +433,7 @@ ProfileLayout ComputeProfileLayout(int worker_count) noexcept {
 struct PauseLayout {
     UiRect panel{};
     UiRect close_btn{};
+    UiRect lan_btn{};
     UiRect save_btn{};
     UiRect load_btn{};
     UiRect audio_btn{};
@@ -448,25 +449,79 @@ struct PauseLayout {
 PauseLayout ComputePauseLayout(int win_w, int win_h) noexcept {
     PauseLayout p;
     const float pw = 424.0F;
-    const float ph = 396.0F;
+    const float ph = 436.0F;
     p.panel = UiRect{SnapPx((static_cast<float>(win_w) - pw) * 0.5F),
-                     SnapPx(std::max(58.0F, (static_cast<float>(win_h) - ph) * 0.44F)),
+                     SnapPx(std::max(54.0F, (static_cast<float>(win_h) - ph) * 0.44F)),
                      pw,
                      ph};
     const float x = p.panel.x;
     const float y = p.panel.y;
     p.close_btn = UiRect{x + pw - 38.0F, y + 11.0F, 26.0F, 26.0F};
-    p.save_btn = UiRect{x + 20.0F, y + 80.0F, 186.0F, 34.0F};
-    p.load_btn = UiRect{x + 218.0F, y + 80.0F, 186.0F, 34.0F};
-    p.audio_btn = UiRect{x + 20.0F, y + 146.0F, 186.0F, 32.0F};
-    p.inf_hp_btn = UiRect{x + 218.0F, y + 146.0F, 186.0F, 32.0F};
-    p.cam_mode_btn = UiRect{x + 20.0F, y + 186.0F, 384.0F, 32.0F};
-    p.mode_normal_btn = UiRect{x + 20.0F, y + 248.0F, 122.0F, 32.0F};
-    p.mode_expert_btn = UiRect{x + 151.0F, y + 248.0F, 122.0F, 32.0F};
-    p.mode_free_btn = UiRect{x + 282.0F, y + 248.0F, 122.0F, 32.0F};
-    p.controls_btn = UiRect{x + 20.0F, y + 306.0F, 384.0F, 32.0F};
-    p.exit_btn = UiRect{x + 20.0F, y + 346.0F, 384.0F, 34.0F};
+    p.lan_btn = UiRect{x + 20.0F, y + 58.0F, 384.0F, 34.0F};
+    p.save_btn = UiRect{x + 20.0F, y + 120.0F, 186.0F, 34.0F};
+    p.load_btn = UiRect{x + 218.0F, y + 120.0F, 186.0F, 34.0F};
+    p.audio_btn = UiRect{x + 20.0F, y + 184.0F, 186.0F, 32.0F};
+    p.inf_hp_btn = UiRect{x + 218.0F, y + 184.0F, 186.0F, 32.0F};
+    p.cam_mode_btn = UiRect{x + 20.0F, y + 224.0F, 384.0F, 32.0F};
+    p.mode_normal_btn = UiRect{x + 20.0F, y + 284.0F, 122.0F, 32.0F};
+    p.mode_expert_btn = UiRect{x + 151.0F, y + 284.0F, 122.0F, 32.0F};
+    p.mode_free_btn = UiRect{x + 282.0F, y + 284.0F, 122.0F, 32.0F};
+    p.controls_btn = UiRect{x + 20.0F, y + 344.0F, 384.0F, 32.0F};
+    p.exit_btn = UiRect{x + 20.0F, y + 384.0F, 384.0F, 34.0F};
     return p;
+}
+
+struct LanLayout {
+    UiRect panel{};
+    UiRect close_btn{};
+    UiRect status_box{};
+    UiRect host_btn{};
+    UiRect scan_btn{};
+    UiRect ip_box{};
+    UiRect join_ip_btn{};
+    UiRect disconnect_btn{};
+
+    UiRect ServerRowRect(int idx) const noexcept {
+        return UiRect{panel.x + 20.0F,
+                    panel.y + 166.0F + static_cast<float>(idx) * 34.0F,
+                    panel.w - 40.0F,
+                    30.0F};
+    }
+};
+
+LanLayout ComputeLanLayout(int win_w, int win_h) noexcept {
+    LanLayout l;
+    const float pw = 468.0F;
+    const float ph = 412.0F;
+    l.panel = UiRect{SnapPx((static_cast<float>(win_w) - pw) * 0.5F),
+                     SnapPx(std::max(54.0F, (static_cast<float>(win_h) - ph) * 0.44F)),
+                     pw,
+                     ph};
+    const float x = l.panel.x;
+    const float y = l.panel.y;
+    l.close_btn = UiRect{x + pw - 38.0F, y + 11.0F, 26.0F, 26.0F};
+    l.status_box = UiRect{x + 20.0F, y + 58.0F, pw - 40.0F, 32.0F};
+    l.host_btn = UiRect{x + 20.0F, y + 98.0F, 208.0F, 34.0F};
+    l.scan_btn = UiRect{x + 240.0F, y + 98.0F, 208.0F, 34.0F};
+    l.ip_box = UiRect{x + 20.0F, y + 324.0F, 310.0F, 32.0F};
+    l.join_ip_btn = UiRect{x + 340.0F, y + 324.0F, 108.0F, 32.0F};
+    l.disconnect_btn = UiRect{x + 20.0F, y + 364.0F, pw - 40.0F, 32.0F};
+    return l;
+}
+
+std::vector<int> CollectOwnedWorkerIndices(const WorkerManager* workers,
+                                           std::uint32_t local_player_id) {
+    if (workers == nullptr) {
+        return {};
+    }
+    std::vector<int> out;
+    for (int i = 0; i < workers->Count(); ++i) {
+        if (local_player_id == 0U ||
+            workers->At(i).OwnerPlayerId() == local_player_id) {
+            out.push_back(i);
+        }
+    }
+    return out;
 }
 
 struct ContainerLayout {
@@ -1088,6 +1143,8 @@ void Hud::CloseModals() noexcept {
     inventory_open_ = false;
     help_open_ = false;
     pause_menu_open_ = false;
+    lan_menu_open_ = false;
+    lan_ip_editing_ = false;
     station_open_ = false;
     container_open_ = false;
     trade_open_ = false;
@@ -1096,7 +1153,7 @@ void Hud::CloseModals() noexcept {
 
 bool Hud::HasActiveModal() const noexcept {
     return inventory_open_ || help_open_ || pause_menu_open_ ||
-           station_open_ || container_open_ || trade_open_;
+           lan_menu_open_ || station_open_ || container_open_ || trade_open_;
 }
 
 void Hud::Update(float dt, const Worker* active_worker) noexcept {
@@ -1193,6 +1250,29 @@ bool Hud::IsPauseMenuOpen() const noexcept {
     return pause_menu_open_;
 }
 
+void Hud::OpenLanMenu() noexcept {
+    CloseModals();
+    profile_open_ = false;
+    lan_menu_open_ = true;
+}
+
+void Hud::CloseLanMenu() noexcept {
+    lan_menu_open_ = false;
+    lan_ip_editing_ = false;
+}
+
+bool Hud::IsLanMenuOpen() const noexcept {
+    return lan_menu_open_;
+}
+
+bool Hud::IsLanIpEditing() const noexcept {
+    return lan_menu_open_ && lan_ip_editing_;
+}
+
+void Hud::SetLanIpEditing(bool editing) noexcept {
+    lan_ip_editing_ = editing;
+}
+
 void Hud::OpenStation(int x, int y, MidgroundType type) noexcept {
     CloseModals();
     profile_open_ = false;
@@ -1269,20 +1349,24 @@ bool Hud::IsPointOverHud(float mouse_x,
                          int win_height,
                          const Worker& worker,
                          const WorkerManager* workers,
-                         bool camera_mode) const noexcept {
+                         bool camera_mode,
+                         std::uint32_t local_player_id) const noexcept {
     if (camera_mode) {
         return false;
     }
     if (HasActiveModal()) {
         return true;
     }
-    const int worker_count = (workers != nullptr) ? workers->Count() : 1;
-    for (int i = 0; i < worker_count; ++i) {
+    const std::vector<int> owned =
+        CollectOwnedWorkerIndices(workers, local_player_id);
+    const int portrait_count =
+        (workers != nullptr) ? static_cast<int>(owned.size()) : 1;
+    for (int i = 0; i < portrait_count; ++i) {
         if (PortraitRectFor(i).Contains(mouse_x, mouse_y)) {
             return true;
         }
     }
-    if (FollowCardRect(worker_count).Contains(mouse_x, mouse_y) ||
+    if (FollowCardRect(portrait_count).Contains(mouse_x, mouse_y) ||
         MenuTopBtnRect(win_width).Contains(mouse_x, mouse_y) ||
         HelpTopBtnRect(win_width).Contains(mouse_x, mouse_y) ||
         TimeCardRect(win_width).Contains(mouse_x, mouse_y) ||
@@ -1313,7 +1397,7 @@ bool Hud::IsPointOverHud(float mouse_x,
         }
     }
     if (profile_open_ &&
-        ComputeProfileLayout(worker_count).panel.Contains(mouse_x, mouse_y)) {
+        ComputeProfileLayout(portrait_count).panel.Contains(mouse_x, mouse_y)) {
         return true;
     }
     return false;
@@ -1330,7 +1414,21 @@ bool Hud::HandleClick(float mouse_x,
                       StorageManager* storage,
                       EconomyManager* economy,
                       GameRules* rules,
-                      HudActionResult* out_action) {
+                      HudActionResult* out_action,
+                      std::uint32_t local_player_id,
+                      std::vector<PlayerCommand>* out_commands) {
+    const std::vector<int> owned =
+        CollectOwnedWorkerIndices(workers, local_player_id);
+    const int portrait_count =
+        (workers != nullptr) ? static_cast<int>(owned.size()) : 1;
+    const int active_idx = (workers != nullptr) ? workers->ActiveIndex() : 0;
+    const bool remote_mode = (out_commands != nullptr);
+    auto push_cmd = [&](const PlayerCommand& cmd) {
+        if (out_commands != nullptr) {
+            out_commands->push_back(cmd);
+        }
+    };
+
     if (MenuTopBtnRect(win_width).Contains(mouse_x, mouse_y)) {
         TogglePauseMenu();
         return true;
@@ -1344,6 +1442,13 @@ bool Hud::HandleClick(float mouse_x,
         const PauseLayout p = ComputePauseLayout(win_width, win_height);
         if (p.close_btn.Contains(mouse_x, mouse_y)) {
             pause_menu_open_ = false;
+            return true;
+        }
+        if (p.lan_btn.Contains(mouse_x, mouse_y)) {
+            OpenLanMenu();
+            if (out_action != nullptr) {
+                out_action->lan_scan = true;
+            }
             return true;
         }
         if (out_action != nullptr) {
@@ -1395,6 +1500,47 @@ bool Hud::HandleClick(float mouse_x,
         return true;
     }
 
+    if (lan_menu_open_) {
+        const LanLayout l = ComputeLanLayout(win_width, win_height);
+        if (l.close_btn.Contains(mouse_x, mouse_y)) {
+            CloseLanMenu();
+            return true;
+        }
+        if (l.ip_box.Contains(mouse_x, mouse_y)) {
+            lan_ip_editing_ = true;
+            return true;
+        }
+        lan_ip_editing_ = false;
+        if (out_action != nullptr) {
+            if (l.host_btn.Contains(mouse_x, mouse_y)) {
+                out_action->lan_host_toggle = true;
+                return true;
+            }
+            if (l.scan_btn.Contains(mouse_x, mouse_y)) {
+                out_action->lan_scan = true;
+                return true;
+            }
+            if (l.join_ip_btn.Contains(mouse_x, mouse_y)) {
+                out_action->lan_connect_direct = true;
+                return true;
+            }
+            if (l.disconnect_btn.Contains(mouse_x, mouse_y)) {
+                out_action->lan_disconnect = true;
+                return true;
+            }
+            for (int r = 0; r < 4; ++r) {
+                if (l.ServerRowRect(r).Contains(mouse_x, mouse_y)) {
+                    out_action->lan_join_server_index = r;
+                    return true;
+                }
+            }
+        }
+        if (!l.panel.Contains(mouse_x, mouse_y)) {
+            CloseLanMenu();
+        }
+        return true;
+    }
+
     if (help_open_) {
         const HelpLayout h = ComputeHelpLayout(win_width, win_height);
         if (h.close_btn.Contains(mouse_x, mouse_y) ||
@@ -1418,13 +1564,31 @@ bool Hud::HandleClick(float mouse_x,
                     has_moving_slot_ = true;
                     moving_slot_ = clicked_slot;
                 } else if (clicked_slot.kind == SlotRef::Kind::kPrimary) {
-                    worker.Items().SelectPrimary(clicked_slot.primary);
+                    if (remote_mode) {
+                        PlayerCommand cmd;
+                        cmd.type = PlayerCommandType::kSelectSlot;
+                        cmd.worker_index = active_idx;
+                        cmd.arg0 = clicked_slot.primary;
+                        cmd.arg1 = -1;
+                        push_cmd(cmd);
+                    } else {
+                        worker.Items().SelectPrimary(clicked_slot.primary);
+                    }
                 }
             } else {
                 if (clicked_slot == moving_slot_) {
                     has_moving_slot_ = false;
                 } else {
-                    worker.Items().SwapOrMergeSlots(moving_slot_, clicked_slot);
+                    if (remote_mode) {
+                        PlayerCommand cmd;
+                        cmd.type = PlayerCommandType::kSwapSlots;
+                        cmd.worker_index = active_idx;
+                        cmd.slot_a = moving_slot_;
+                        cmd.slot_b = clicked_slot;
+                        push_cmd(cmd);
+                    } else {
+                        worker.Items().SwapOrMergeSlots(moving_slot_, clicked_slot);
+                    }
                     has_moving_slot_ = false;
                 }
             }
@@ -1471,7 +1635,12 @@ bool Hud::HandleClick(float mouse_x,
             return true;
         }
         if (tl.upgrade_btn.Contains(mouse_x, mouse_y)) {
-            if (economy->UpgradeTradePortal(worker.Items())) {
+            if (remote_mode) {
+                PlayerCommand cmd;
+                cmd.type = PlayerCommandType::kTradeUpgrade;
+                cmd.worker_index = active_idx;
+                push_cmd(cmd);
+            } else if (economy->UpgradeTradePortal(worker.Items())) {
                 ShowToast("Trade Portal upgraded!");
             } else {
                 ShowToast("Need more coins or gold ingots");
@@ -1485,7 +1654,13 @@ bool Hud::HandleClick(float mouse_x,
                  r < kRowsPerPage && start + r < static_cast<int>(jobs.size()); ++r) {
                 if (TradeRowRect(tl, r).Contains(mouse_x, mouse_y)) {
                     const TradeJob& j = jobs[static_cast<std::size_t>(start + r)];
-                    if (economy->CompleteJob(j.id, worker.Items())) {
+                    if (remote_mode) {
+                        PlayerCommand cmd;
+                        cmd.type = PlayerCommandType::kTradeJob;
+                        cmd.worker_index = active_idx;
+                        cmd.arg0 = j.id;
+                        push_cmd(cmd);
+                    } else if (economy->CompleteJob(j.id, worker.Items())) {
                         ShowToast("Job completed! Coins added");
                     } else {
                         ShowToast("Missing required items for job");
@@ -1500,7 +1675,15 @@ bool Hud::HandleClick(float mouse_x,
                  r < kRowsPerPage && start + r < static_cast<int>(catalog.size()); ++r) {
                 if (TradeRowRect(tl, r).Contains(mouse_x, mouse_y)) {
                     const ItemId item = catalog[static_cast<std::size_t>(start + r)];
-                    if (trade_tab_ == 0) {
+                    if (remote_mode) {
+                        PlayerCommand cmd;
+                        cmd.type = (trade_tab_ == 0) ? PlayerCommandType::kTradeBuy
+                                                     : PlayerCommandType::kTradeSell;
+                        cmd.worker_index = active_idx;
+                        cmd.arg0 = static_cast<std::int32_t>(item);
+                        cmd.arg1 = 1;
+                        push_cmd(cmd);
+                    } else if (trade_tab_ == 0) {
                         if (economy->BuyItem(item, 1, worker.Items(), *rules)) {
                             ShowToast(std::string("Bought ") + GetItemInfo(item).name);
                         } else {
@@ -1537,9 +1720,19 @@ bool Hud::HandleClick(float mouse_x,
         const int actor_id = (workers != nullptr) ? (workers->ActiveIndex() + 1) : 1;
         ContainerInventory* ci =
             storage->OpenContainer(world, container_x_, container_y_, actor_id);
-        if (ci != nullptr) {
+        if (ci != nullptr || remote_mode) {
             for (int idx = 0; idx < kContainerSlotCount; ++idx) {
                 if (cl.SlotRect(idx).Contains(mouse_x, mouse_y)) {
+                    if (remote_mode) {
+                        PlayerCommand cmd;
+                        cmd.type = PlayerCommandType::kContainerClick;
+                        cmd.worker_index = active_idx;
+                        cmd.x = container_x_;
+                        cmd.y = container_y_;
+                        cmd.arg0 = idx;
+                        push_cmd(cmd);
+                        return true;
+                    }
                     const ItemStack cs = ci->Slot(idx);
                     if (!cs.Empty()) {
                         if (worker.Items().AddItem(cs.id, cs.count)) {
@@ -1590,8 +1783,15 @@ bool Hud::HandleClick(float mouse_x,
         }
         if (station_type_ == MidgroundType::kPortal && workers != nullptr &&
             s.recruit_btn.Contains(mouse_x, mouse_y)) {
-            if (workers->RecruitAtPortal(world, SpawnLocation{station_x_, station_y_},
-                                         rules)) {
+            if (remote_mode) {
+                PlayerCommand cmd;
+                cmd.type = PlayerCommandType::kRecruitWorker;
+                cmd.worker_index = active_idx;
+                cmd.x = station_x_;
+                cmd.y = station_y_;
+                push_cmd(cmd);
+            } else if (workers->RecruitAtPortal(world, SpawnLocation{station_x_, station_y_},
+                                                rules)) {
                 ShowToast("Recruited new Blockhead!");
             } else {
                 ShowToast("Need required Time Crystals and Fruit");
@@ -1620,7 +1820,18 @@ bool Hud::HandleClick(float mouse_x,
                 selected_recipe_index_, 0, static_cast<int>(recipes.size()) - 1);
             const Recipe& chosen = recipes[static_cast<std::size_t>(idx)];
             const int qty = chosen.is_upgrade ? 1 : craft_quantity_;
-            if (worker.QueueCraft(world, station_x_, station_y_, chosen, qty)) {
+            if (remote_mode) {
+                PlayerCommand cmd;
+                cmd.type = PlayerCommandType::kCraft;
+                cmd.worker_index = active_idx;
+                cmd.x = station_x_;
+                cmd.y = station_y_;
+                cmd.arg0 = static_cast<std::int32_t>(station_type_);
+                cmd.arg1 = idx;
+                cmd.arg2 = qty;
+                push_cmd(cmd);
+                CloseStation();
+            } else if (worker.QueueCraft(world, station_x_, station_y_, chosen, qty)) {
                 CloseStation();
             } else {
                 ShowToast("Cannot craft: check ingredients or power");
@@ -1634,18 +1845,19 @@ bool Hud::HandleClick(float mouse_x,
     }
 
     // Standard HUD controls (no centered modal active).
-    const int worker_count = (workers != nullptr) ? workers->Count() : 1;
-    for (int i = 0; i < worker_count; ++i) {
+    for (int i = 0; i < portrait_count; ++i) {
         if (PortraitRectFor(i).Contains(mouse_x, mouse_y)) {
-            if (workers != nullptr && i != workers->ActiveIndex()) {
-                workers->SelectWorker(i);
+            const int target_idx =
+                (workers != nullptr) ? owned[static_cast<std::size_t>(i)] : 0;
+            if (workers != nullptr && target_idx != workers->ActiveIndex()) {
+                workers->SelectWorker(target_idx);
             } else {
                 ToggleProfile();
             }
             return true;
         }
     }
-    if (FollowCardRect(worker_count).Contains(mouse_x, mouse_y)) {
+    if (FollowCardRect(portrait_count).Contains(mouse_x, mouse_y)) {
         if (out_toggle_follow != nullptr) {
             *out_toggle_follow = true;
         }
@@ -1658,7 +1870,16 @@ bool Hud::HandleClick(float mouse_x,
 
     for (int i = 0; i < kPrimarySlotCount; ++i) {
         if (HotbarSlotRect(win_width, win_height, i).Contains(mouse_x, mouse_y)) {
-            worker.Items().SelectPrimary(i);
+            if (remote_mode) {
+                PlayerCommand cmd;
+                cmd.type = PlayerCommandType::kSelectSlot;
+                cmd.worker_index = active_idx;
+                cmd.arg0 = i;
+                cmd.arg1 = -1;
+                push_cmd(cmd);
+            } else {
+                worker.Items().SelectPrimary(i);
+            }
             return true;
         }
     }
@@ -1667,30 +1888,67 @@ bool Hud::HandleClick(float mouse_x,
         for (int s = 0; s < kBasketSubSlotCount; ++s) {
             if (BasketSubSlotRect(win_width, win_height, active_p, s)
                     .Contains(mouse_x, mouse_y)) {
-                worker.Items().SelectBasketSubSlot(active_p, s);
+                if (remote_mode) {
+                    PlayerCommand cmd;
+                    cmd.type = PlayerCommandType::kSelectSlot;
+                    cmd.worker_index = active_idx;
+                    cmd.arg0 = active_p;
+                    cmd.arg1 = s;
+                    push_cmd(cmd);
+                } else {
+                    worker.Items().SelectBasketSubSlot(active_p, s);
+                }
                 return true;
             }
         }
     }
     if (worker.Items().ActiveItemId() == ItemId::kPaintBucket) {
         if (PaintPrevBtnRect(win_width, win_height).Contains(mouse_x, mouse_y)) {
-            worker.CyclePaintColor(-1);
+            if (remote_mode) {
+                PlayerCommand cmd;
+                cmd.type = PlayerCommandType::kCyclePaint;
+                cmd.worker_index = active_idx;
+                cmd.arg0 = -1;
+                push_cmd(cmd);
+            } else {
+                worker.CyclePaintColor(-1);
+            }
             return true;
         }
         if (PaintNextBtnRect(win_width, win_height).Contains(mouse_x, mouse_y)) {
-            worker.CyclePaintColor(1);
+            if (remote_mode) {
+                PlayerCommand cmd;
+                cmd.type = PlayerCommandType::kCyclePaint;
+                cmd.worker_index = active_idx;
+                cmd.arg0 = 1;
+                push_cmd(cmd);
+            } else {
+                worker.CyclePaintColor(1);
+            }
             return true;
         }
     }
 
     if (profile_open_) {
-        const ProfileLayout p = ComputeProfileLayout(worker_count);
+        const ProfileLayout p = ComputeProfileLayout(portrait_count);
         if (p.eat_btn.Contains(mouse_x, mouse_y)) {
-            worker.EatFirstAvailableFood();
+            if (remote_mode) {
+                PlayerCommand cmd;
+                cmd.type = PlayerCommandType::kEatFood;
+                cmd.worker_index = active_idx;
+                push_cmd(cmd);
+            } else {
+                worker.EatFirstAvailableFood();
+            }
             return true;
         }
         if (p.sleep_btn.Contains(mouse_x, mouse_y)) {
-            if (worker.IsRestingOrMeditating()) {
+            if (remote_mode) {
+                PlayerCommand cmd;
+                cmd.type = PlayerCommandType::kSleepToggle;
+                cmd.worker_index = active_idx;
+                push_cmd(cmd);
+            } else if (worker.IsRestingOrMeditating()) {
                 worker.WakeUp();
             } else {
                 worker.StartSleepOnFloor();
@@ -1700,13 +1958,25 @@ bool Hud::HandleClick(float mouse_x,
         if (p.med_btn.Contains(mouse_x, mouse_y)) {
             if (rules != nullptr && !rules->allow_meditation) {
                 ShowToast("Meditation disabled in Expert mode");
+            } else if (remote_mode) {
+                PlayerCommand cmd;
+                cmd.type = PlayerCommandType::kMeditate;
+                cmd.worker_index = active_idx;
+                push_cmd(cmd);
             } else {
                 worker.StartMeditate(rules);
             }
             return true;
         }
         if (p.style_btn.Contains(mouse_x, mouse_y)) {
-            worker.CycleAppearance();
+            if (remote_mode) {
+                PlayerCommand cmd;
+                cmd.type = PlayerCommandType::kCycleStyle;
+                cmd.worker_index = active_idx;
+                push_cmd(cmd);
+            } else {
+                worker.CycleAppearance();
+            }
             return true;
         }
         if (p.panel.Contains(mouse_x, mouse_y)) {
@@ -1723,11 +1993,15 @@ bool Hud::HandleRightClick(float mouse_x,
                            int win_height,
                            Worker& worker,
                            const World* world,
-                           StorageManager* storage) {
+                           StorageManager* storage,
+                           WorkerManager* workers,
+                           std::vector<PlayerCommand>* out_commands) {
     if (has_moving_slot_) {
         has_moving_slot_ = false;
         return true;
     }
+    const bool remote_mode = (out_commands != nullptr);
+    const int active_idx = (workers != nullptr) ? workers->ActiveIndex() : 0;
     SlotRef hovered{};
     if (FindHoveredSlot(mouse_x, mouse_y, win_width, win_height, inventory_open_,
                         HasActiveModal(), worker, hovered)) {
@@ -1735,6 +2009,16 @@ bool Hud::HandleRightClick(float mouse_x,
             hovered.kind != SlotRef::Kind::kWearable) {
             const ItemStack st = worker.Items().GetSlotStack(hovered);
             if (!st.Empty() && st.id != ItemId::kBasket) {
+                if (remote_mode) {
+                    PlayerCommand cmd;
+                    cmd.type = PlayerCommandType::kContainerStoreSlot;
+                    cmd.worker_index = active_idx;
+                    cmd.x = container_x_;
+                    cmd.y = container_y_;
+                    cmd.slot_a = hovered;
+                    out_commands->push_back(cmd);
+                    return true;
+                }
                 if (ContainerInventory* ci =
                         storage->OpenContainer(*world, container_x_, container_y_)) {
                     if (ci->AddItem(st.id, st.count)) {
@@ -1744,10 +2028,18 @@ bool Hud::HandleRightClick(float mouse_x,
                 }
             }
         }
-        worker.QuickUseSlot(hovered);
+        if (remote_mode) {
+            PlayerCommand cmd;
+            cmd.type = PlayerCommandType::kQuickUseSlot;
+            cmd.worker_index = active_idx;
+            cmd.slot_a = hovered;
+            out_commands->push_back(cmd);
+        } else {
+            worker.QuickUseSlot(hovered);
+        }
         return true;
     }
-    return IsPointOverHud(mouse_x, mouse_y, win_width, win_height, worker);
+    return IsPointOverHud(mouse_x, mouse_y, win_width, win_height, worker, workers);
 }
 
 // ---------------------------------------------------------------------------
@@ -1768,17 +2060,22 @@ void Hud::BuildDrawList(UiDrawList& out,
     }
 
     const SurvivalStats& stats = worker.Survival();
-    const int worker_count = (ctx.workers != nullptr) ? ctx.workers->Count() : 1;
+    const std::vector<int> owned =
+        CollectOwnedWorkerIndices(ctx.workers, ctx.local_player_id);
+    const int portrait_count =
+        (ctx.workers != nullptr) ? static_cast<int>(owned.size()) : 1;
     const int active_idx = (ctx.workers != nullptr) ? ctx.workers->ActiveIndex() : 0;
     const bool modal_active = HasActiveModal();
 
-    // 1. Top-Left Worker Portrait Cards & Follow Cam Button.
+    // 1. Top-Left Worker Portrait Cards & Follow Cam Button (local player's workers).
     std::string top_micro_tip;
     UiRect top_micro_anchor{};
-    for (int i = 0; i < worker_count; ++i) {
-        const Worker& w = (ctx.workers != nullptr) ? ctx.workers->At(i) : worker;
+    for (int i = 0; i < portrait_count; ++i) {
+        const int widx =
+            (ctx.workers != nullptr) ? owned[static_cast<std::size_t>(i)] : 0;
+        const Worker& w = (ctx.workers != nullptr) ? ctx.workers->At(widx) : worker;
         const UiRect pr = PortraitRectFor(i);
-        const bool is_sel = (i == active_idx);
+        const bool is_sel = (widx == active_idx);
         const bool hov = !modal_active && pr.Contains(ctx.mouse_x, ctx.mouse_y);
         UiRectStyle card_st = MakeCardStyle(9.0F, is_sel);
         if (!is_sel && hov) {
@@ -1830,7 +2127,7 @@ void Hud::BuildDrawList(UiDrawList& out,
         }
     }
 
-    const UiRect follow_r = FollowCardRect(worker_count);
+    const UiRect follow_r = FollowCardRect(portrait_count);
     const bool follow_hov = !modal_active && follow_r.Contains(ctx.mouse_x, ctx.mouse_y);
     out.AddShadowedPanel(follow_r,
                          MakeButtonStyle(follow_hov, ctx.follow_worker, false, false, 6.0F),
@@ -1930,9 +2227,36 @@ void Hud::BuildDrawList(UiDrawList& out,
         top_micro_anchor = dynamic_coins;
     }
 
+    if (ctx.lan_hosting || ctx.lan_connected || ctx.lan_connecting) {
+        char lan_buf[48];
+        if (ctx.lan_hosting) {
+            std::snprintf(lan_buf, sizeof(lan_buf), "Host :%u · %dp",
+                          static_cast<unsigned>(ctx.lan_port),
+                          ctx.lan_player_count);
+        } else if (ctx.lan_connected) {
+            std::snprintf(lan_buf, sizeof(lan_buf), "LAN %d ms · %dp",
+                          ctx.lan_rtt_ms, ctx.lan_player_count);
+        } else {
+            std::snprintf(lan_buf, sizeof(lan_buf), "LAN connecting...");
+        }
+        const float lw =
+            std::max(108.0F, font.MeasureText(FontStyle::kSmall, lan_buf) + 30.0F);
+        const UiRect lan_r{dynamic_coins.x - lw - 8.0F, coins_r.y, lw, coins_r.h};
+        UiRectStyle lan_st = MakeCardStyle(7.0F);
+        lan_st.border_color = ctx.lan_connecting
+                                  ? kAccentGold.WithAlpha(0.85F)
+                                  : kTextEmerald.WithAlpha(0.75F);
+        out.AddShadowedPanel(lan_r, lan_st, 8.0F, 0.24F);
+        out.AddFlatRect(UiRect{lan_r.x + 9.0F, lan_r.y + 9.5F, 7.0F, 7.0F},
+                        ctx.lan_connecting ? kTextGold : kTextEmerald, 2.0F);
+        out.AddText(font, FontStyle::kSmall, lan_r.x + 21.0F, lan_r.y + 5.0F,
+                    lan_buf,
+                    ctx.lan_connecting ? kTextGold : kTextEmerald);
+    }
+
     // 3. Compact Profile Drawer (only when open & no centered modal active).
     if (profile_open_ && !modal_active) {
-        const ProfileLayout p = ComputeProfileLayout(worker_count);
+        const ProfileLayout p = ComputeProfileLayout(portrait_count);
         out.AddShadowedPanel(p.panel, MakeCardStyle(9.0F), 14.0F, 0.34F);
 
         const UiColor mood_col =
@@ -2304,7 +2628,7 @@ void Hud::BuildDrawList(UiDrawList& out,
                     inv.panel.y + inv.panel.h - 24.0F, inv_footer, footer_col);
     }
 
-    // 7b. Settings Modal (Unified Font Weights, Status Pips & Right Keycap Badges).
+    // 7b. Settings Modal (LAN Multiplayer, Storage, Preferences & Game Mode).
     if (pause_menu_open_) {
         const PauseLayout p = ComputePauseLayout(win_width, win_height);
         out.AddShadowedPanel(p.panel, MakeModalStyle(), 22.0F, 0.48F);
@@ -2316,7 +2640,17 @@ void Hud::BuildDrawList(UiDrawList& out,
                                p.panel.w - 40.0F, 1.0F},
                         kDividerColor);
 
-        out.AddText(font, FontStyle::kSmall, p.panel.x + 20.0F, p.panel.y + 58.0F,
+        const bool lan_active = (ctx.lan_hosting || ctx.lan_connected);
+        out.AddRect(p.lan_btn,
+                    MakeButtonStyle(p.lan_btn.Contains(ctx.mouse_x, ctx.mouse_y),
+                                    lan_active, false, false, 7.0F));
+        out.AddFlatRect(UiRect{p.lan_btn.x + 12.0F, p.lan_btn.y + 13.5F, 7.0F, 7.0F},
+                        lan_active ? kTextEmerald : kTextMuted, 2.0F);
+        out.AddText(font, FontStyle::kBody, p.lan_btn.x + 26.0F, p.lan_btn.y + 7.0F,
+                    "LAN Multiplayer", kTextPrimary);
+        DrawKeycapBadgeRight(out, font, p.lan_btn, lan_active ? "Live" : "UDP");
+
+        out.AddText(font, FontStyle::kSmall, p.panel.x + 20.0F, p.panel.y + 100.0F,
                     "World Storage", kTextSecondary);
         out.AddRect(p.save_btn,
                     MakeButtonStyle(p.save_btn.Contains(ctx.mouse_x, ctx.mouse_y)));
@@ -2330,7 +2664,7 @@ void Hud::BuildDrawList(UiDrawList& out,
                     "Load World", kTextPrimary);
         DrawKeycapBadgeRight(out, font, p.load_btn, "F9");
 
-        out.AddText(font, FontStyle::kSmall, p.panel.x + 20.0F, p.panel.y + 124.0F,
+        out.AddText(font, FontStyle::kSmall, p.panel.x + 20.0F, p.panel.y + 164.0F,
                     "Preferences", kTextSecondary);
         out.AddRect(p.audio_btn,
                     MakeButtonStyle(p.audio_btn.Contains(ctx.mouse_x, ctx.mouse_y),
@@ -2363,7 +2697,7 @@ void Hud::BuildDrawList(UiDrawList& out,
                     p.cam_mode_btn.y + 6.0F, "Hide HUD Camera Mode", kTextPrimary);
         DrawKeycapBadgeRight(out, font, p.cam_mode_btn, "F2");
 
-        out.AddText(font, FontStyle::kSmall, p.panel.x + 20.0F, p.panel.y + 226.0F,
+        out.AddText(font, FontStyle::kSmall, p.panel.x + 20.0F, p.panel.y + 264.0F,
                     "Game Mode", kTextSecondary);
         const GameMode cur_mode =
             (ctx.rules != nullptr) ? ctx.rules->mode : GameMode::kNormal;
@@ -2385,7 +2719,7 @@ void Hud::BuildDrawList(UiDrawList& out,
         out.AddTextCentered(font, FontStyle::kBody, p.mode_free_btn, "Free Trade",
                             (cur_mode == GameMode::kCustom) ? kTextGold : kTextPrimary);
 
-        out.AddFlatRect(UiRect{p.panel.x + 20.0F, p.panel.y + 294.0F,
+        out.AddFlatRect(UiRect{p.panel.x + 20.0F, p.panel.y + 332.0F,
                                p.panel.w - 40.0F, 1.0F},
                         kDividerColor);
 
@@ -2400,6 +2734,127 @@ void Hud::BuildDrawList(UiDrawList& out,
                                     false, true));
         out.AddTextCentered(font, FontStyle::kBody, p.exit_btn, "Exit Game",
                             kTextPrimary);
+    }
+
+    // 7b-2. LAN Multiplayer (UDP) Modal.
+    if (lan_menu_open_) {
+        const LanLayout l = ComputeLanLayout(win_width, win_height);
+        out.AddShadowedPanel(l.panel, MakeModalStyle(), 22.0F, 0.48F);
+        out.AddText(font, FontStyle::kTitle, l.panel.x + 20.0F, l.panel.y + 12.0F,
+                    "LAN Multiplayer", kTextPrimary);
+        DrawCloseBtn(out, font, l.close_btn,
+                     l.close_btn.Contains(ctx.mouse_x, ctx.mouse_y));
+        out.AddFlatRect(UiRect{l.panel.x + 20.0F, l.panel.y + 46.0F,
+                               l.panel.w - 40.0F, 1.0F},
+                        kDividerColor);
+
+        out.AddFlatRect(l.status_box, UiColor{0.05F, 0.08F, 0.14F, 0.90F}, 7.0F,
+                        UiColor{0.34F, 0.44F, 0.62F, 0.38F}, 1.0F);
+        char status_buf[72];
+        UiColor pip_col = kTextMuted;
+        if (ctx.lan_hosting) {
+            std::snprintf(status_buf, sizeof(status_buf),
+                          "Hosting UDP :%u (%d players connected)",
+                          static_cast<unsigned>(ctx.lan_port), ctx.lan_player_count);
+            pip_col = kTextEmerald;
+        } else if (ctx.lan_connected) {
+            std::snprintf(status_buf, sizeof(status_buf),
+                          "Connected (%d ms latency, %d players)",
+                          ctx.lan_rtt_ms, ctx.lan_player_count);
+            pip_col = kTextEmerald;
+        } else if (ctx.lan_connecting) {
+            std::snprintf(status_buf, sizeof(status_buf),
+                          "Connecting to LAN server...");
+            pip_col = kTextGold;
+        } else {
+            std::snprintf(status_buf, sizeof(status_buf),
+                          "Offline (Singleplayer mode)");
+        }
+        out.AddFlatRect(UiRect{l.status_box.x + 12.0F, l.status_box.y + 12.5F, 7.0F, 7.0F},
+                        pip_col, 2.0F);
+        out.AddText(font, FontStyle::kSmall, l.status_box.x + 26.0F,
+                    l.status_box.y + 8.0F, status_buf, kTextPrimary);
+
+        out.AddRect(
+            l.host_btn,
+            ctx.lan_hosting
+                ? MakeButtonStyle(l.host_btn.Contains(ctx.mouse_x, ctx.mouse_y),
+                                  false, true, false, 7.0F)
+                : MakeGreenButtonStyle(l.host_btn.Contains(ctx.mouse_x, ctx.mouse_y),
+                                       true));
+        out.AddTextCentered(font, FontStyle::kBody, l.host_btn,
+                            ctx.lan_hosting ? "Stop Hosting" : "Host LAN Game",
+                            kTextPrimary);
+
+        out.AddRect(l.scan_btn,
+                    MakeButtonStyle(l.scan_btn.Contains(ctx.mouse_x, ctx.mouse_y),
+                                    false, false, false, 7.0F));
+        out.AddTextCentered(font, FontStyle::kBody, l.scan_btn, "Scan LAN Servers",
+                            kTextPrimary);
+
+        out.AddText(font, FontStyle::kSmall, l.panel.x + 20.0F, l.panel.y + 144.0F,
+                    "Discovered LAN Games (Click to Join)", kTextSecondary);
+
+        const int srv_count =
+            (ctx.lan_servers != nullptr)
+                ? static_cast<int>(std::min<std::size_t>(4U, ctx.lan_servers->size()))
+                : 0;
+        for (int i = 0; i < 4; ++i) {
+            const UiRect sr = l.ServerRowRect(i);
+            if (i < srv_count) {
+                const LanServerInfo& s = (*ctx.lan_servers)[static_cast<std::size_t>(i)];
+                const bool hov = sr.Contains(ctx.mouse_x, ctx.mouse_y);
+                out.AddRect(sr, MakeButtonStyle(hov, false, false, false, 7.0F));
+                char left_txt[64];
+                std::snprintf(left_txt, sizeof(left_txt), "%s · %s · %u players",
+                              s.server_name.c_str(), s.mode_name.c_str(),
+                              static_cast<unsigned>(s.player_count));
+                out.AddText(font, FontStyle::kSmall, sr.x + 12.0F, sr.y + 7.0F,
+                            left_txt, kTextPrimary);
+                out.AddTextRight(font, FontStyle::kSmall, sr.x + sr.w - 12.0F,
+                                 sr.y + 7.0F, s.address.ToString(), kAccentSky);
+            } else {
+                out.AddFlatRect(sr, UiColor{0.06F, 0.08F, 0.14F, 0.65F}, 7.0F,
+                                UiColor{0.26F, 0.34F, 0.48F, 0.32F}, 1.0F);
+                if (i == 0 && srv_count == 0) {
+                    out.AddText(font, FontStyle::kSmall, sr.x + 12.0F, sr.y + 7.0F,
+                                "No LAN servers found yet - click Scan to refresh.",
+                                kTextMuted);
+                }
+            }
+        }
+
+        out.AddText(font, FontStyle::kSmall, l.panel.x + 20.0F, l.panel.y + 304.0F,
+                    "Direct Connect", kTextSecondary);
+        UiRectStyle ip_st;
+        ip_st.top_color = lan_ip_editing_ ? UiColor{0.12F, 0.18F, 0.28F, 0.98F}
+                                          : UiColor{0.06F, 0.09F, 0.15F, 0.95F};
+        ip_st.bottom_color = ip_st.top_color;
+        ip_st.border_color =
+            lan_ip_editing_ ? kAccentGold : UiColor{0.38F, 0.48F, 0.66F, 0.52F};
+        ip_st.border_width = lan_ip_editing_ ? 1.6F : 1.0F;
+        ip_st.radius = 7.0F;
+        ip_st.top_highlight = 0.04F;
+        out.AddRect(l.ip_box, ip_st);
+        const std::string ip_disp =
+            ctx.lan_direct_ip + (lan_ip_editing_ ? "_" : "");
+        out.AddText(font, FontStyle::kSmall, l.ip_box.x + 12.0F, l.ip_box.y + 8.0F,
+                    ip_disp, kTextPrimary);
+
+        out.AddRect(l.join_ip_btn,
+                    MakeGreenButtonStyle(l.join_ip_btn.Contains(ctx.mouse_x, ctx.mouse_y),
+                                         true));
+        out.AddTextCentered(font, FontStyle::kBody, l.join_ip_btn, "Join IP",
+                            kTextPrimary);
+
+        const bool can_disc = (ctx.lan_connected || ctx.lan_connecting);
+        out.AddRect(
+            l.disconnect_btn,
+            MakeButtonStyle(can_disc && l.disconnect_btn.Contains(ctx.mouse_x, ctx.mouse_y),
+                            false, can_disc, !can_disc, 7.0F));
+        out.AddTextCentered(font, FontStyle::kBody, l.disconnect_btn,
+                            "Disconnect to Singleplayer",
+                            can_disc ? kTextPrimary : kTextMuted);
     }
 
     // 7c. 2-Column Uniform Keycap Controls Modal.

@@ -298,7 +298,7 @@ bool LoadSnapshot(std::istream& in, GameSaveState& state) {
     int wcount = 0;
     int active_idx = 0;
     if (!ReadPod(in, wcount) || !ReadPod(in, active_idx) || wcount <= 0 ||
-        wcount > kMaxBlockheads) {
+        wcount > kMaxNetworkWorkers) {
         return false;
     }
     std::vector<Worker> loaded_workers;

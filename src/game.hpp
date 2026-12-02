@@ -10,6 +10,7 @@
 #include "game_rules.hpp"
 #include "hud.hpp"
 #include "input.hpp"
+#include "net_session.hpp"
 #include "persistence.hpp"
 #include "renderer.hpp"
 #include "storage.hpp"
@@ -17,15 +18,25 @@
 #include "world.hpp"
 #include "world_clock.hpp"
 
+#include <cstdint>
 #include <string>
 
 namespace blockheads {
 
+struct GameLaunchOptions {
+    bool host_lan = false;
+    std::uint16_t lan_port = kDefaultLanPort;
+    std::string connect_addr;
+    std::string player_name = "Player";
+    std::string save_path = "saves/world.bhs";
+};
+
 class Game {
 public:
-    int Run();
+    int Run(const GameLaunchOptions& options = {});
 
 private:
+    void InitializeFreshWorld();
     void CenterCameraOnWorker() noexcept;
     void UpdateWindowTitle() noexcept;
 
@@ -43,10 +54,16 @@ private:
     Input input_;
     Hud hud_;
     Renderer renderer_;
+    NetServer net_server_;
+    NetClient net_client_;
     SpawnLocation portal_{};
     bool follow_worker_ = true;
     bool camera_mode_ = false;
     std::string save_path_ = "saves/world.bhs";
+    std::string player_name_ = "Player";
+    std::string lan_direct_ip_ = "127.0.0.1:17777";
+    std::uint16_t lan_port_ = kDefaultLanPort;
+    float net_time_scale_ = 1.0F;
     int last_reveal_x_ = -999999;
     int last_reveal_y_ = -999999;
     float fluid_accumulator_ = 0.0F;
