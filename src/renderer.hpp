@@ -5,6 +5,8 @@
 #include "climate.hpp"
 #include "hud.hpp"
 #include "shader.hpp"
+#include "ui_draw.hpp"
+#include "ui_font.hpp"
 #include "worker.hpp"
 #include "world.hpp"
 #include "world_clock.hpp"
@@ -59,6 +61,7 @@ private:
     bool InitializeWorldPipeline() noexcept;
     bool InitializeSkyPipeline() noexcept;
     bool InitializeMapPipeline() noexcept;
+    bool InitializeUiPipeline() noexcept;
     void EnsureVisibleChunksUploaded(const World& world,
                                      const VisibleChunkRange& visible) noexcept;
     void RenderSkyBackground(const World& world,
@@ -103,9 +106,18 @@ private:
     Shader world_shader_;
     Shader sky_shader_;
     Shader map_shader_;
+    Shader ui_rect_shader_;
+    Shader ui_text_shader_;
+    UiFontAtlas ui_font_;
+    UiDrawList ui_draw_list_;
     unsigned int atlas_texture_ = 0;
+    unsigned int font_texture_ = 0;
     unsigned int overlay_vao_ = 0;
     unsigned int overlay_vbo_ = 0;
+    unsigned int ui_rect_vao_ = 0;
+    unsigned int ui_rect_vbo_ = 0;
+    unsigned int ui_text_vao_ = 0;
+    unsigned int ui_text_vbo_ = 0;
     unsigned int map_vao_ = 0;
     unsigned int map_vbo_ = 0;
     unsigned int map_texture_ = 0;

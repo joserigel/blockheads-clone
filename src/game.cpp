@@ -111,7 +111,7 @@ int Game::Run() {
         return 1;
     }
     input_.Attach(renderer_.Window());
-    hud_.ShowToast("WELCOME! PRESS H OR ? FOR CONTROLS", 3.5F);
+    hud_.ShowToast("Welcome! Press H or ? for controls", 3.5F);
     UpdateWindowTitle();
 
     double last_time = glfwGetTime();
@@ -158,9 +158,9 @@ int Game::Run() {
             GameSaveState gs{world_, clock_, rules_, portal_, workers_,
                              storage_, power_, ecosystem_, economy_};
             if (SaveSnapshotToFile(save_path_, gs)) {
-                hud_.ShowToast("WORLD SAVED TO " + save_path_);
+                hud_.ShowToast("World saved to " + save_path_);
             } else {
-                hud_.ShowToast("FAILED TO SAVE WORLD");
+                hud_.ShowToast("Failed to save world");
             }
         };
         auto do_load = [&]() {
@@ -168,9 +168,9 @@ int Game::Run() {
                              storage_, power_, ecosystem_, economy_};
             if (LoadSnapshotFromFile(save_path_, gs)) {
                 CenterCameraOnWorker();
-                hud_.ShowToast("WORLD LOADED FROM " + save_path_);
+                hud_.ShowToast("World loaded from " + save_path_);
             } else {
-                hud_.ShowToast("NO SAVE FILE FOUND AT " + save_path_);
+                hud_.ShowToast("No save file found at " + save_path_);
             }
         };
 
@@ -235,7 +235,7 @@ int Game::Run() {
         }
         if (input_.ConsumeMeditateRequest()) {
             if (!rules_.allow_meditation) {
-                hud_.ShowToast("MEDITATION DISABLED IN EXPERT MODE");
+                hud_.ShowToast("Meditation disabled in Expert mode");
             } else {
                 active_worker.StartMeditate(&rules_);
             }
@@ -304,15 +304,15 @@ int Game::Run() {
         if (hud_action.apply_preset_normal) {
             rules_ = GameRules::Normal();
             storage_.SetPortalChestAllowed(rules_.allow_portal_chests);
-            hud_.ShowToast("SWITCHED TO NORMAL MODE");
+            hud_.ShowToast("Switched to Normal mode");
         } else if (hud_action.apply_preset_expert) {
             rules_ = GameRules::Expert();
             storage_.SetPortalChestAllowed(rules_.allow_portal_chests);
-            hud_.ShowToast("SWITCHED TO EXPERT MODE");
+            hud_.ShowToast("Switched to Expert mode");
         } else if (hud_action.apply_preset_free_trade) {
             rules_ = GameRules::CustomFreeTrade();
             storage_.SetPortalChestAllowed(rules_.allow_portal_chests);
-            hud_.ShowToast("SWITCHED TO FREE TRADE CUSTOM MODE");
+            hud_.ShowToast("Switched to Free Trade mode");
         }
         if (hud_action.toggle_inf_health) {
             rules_.infinite_health = !rules_.infinite_health;
@@ -364,14 +364,14 @@ int Game::Run() {
                     if (hov_cid > 0) {
                         if (const CreatureInstance* cr = ecosystem_.GetCreature(hov_cid)) {
                             char cbuf[64];
-                            std::snprintf(cbuf, sizeof(cbuf), "%s (%s)",
+                            std::snprintf(cbuf, sizeof(cbuf), "%s · %s",
                                           CreatureName(cr->type),
-                                          cr->tamed ? "TAMED" : "WILD");
+                                          cr->tamed ? "Tamed" : "Wild");
                             hud_ctx.hovered_entity_title = cbuf;
-                            char hbuf[64];
+                            char hbuf[80];
                             std::snprintf(hbuf, sizeof(hbuf),
-                                          "LMB: ATTACK  |  RMB: FEED/TAME (%s)",
-                                          GetItemInfo(TameFoodFor(cr->type)).short_name);
+                                          "Left-click: Attack · Right-click: Feed/Tame (%s)",
+                                          GetItemInfo(TameFoodFor(cr->type)).name);
                             hud_ctx.hovered_entity_hint = hbuf;
                         }
                     }
@@ -387,62 +387,44 @@ int Game::Run() {
                         backwall_exposed);
                     overlay.show_hover = true;
 
-                    hud_ctx.has_world_hover = true;
+                    // Keep plain terrain and open sky clutter-free; only show world tooltips
+                    // for interactive stations, portals, containers, beds, and generators.
                     if (!IsSolidOpaque(target.foreground) &&
                         target.midground != MidgroundType::kNone) {
                         char tbuf[64];
                         if (target.midground == MidgroundType::kTradePortal) {
-                            std::snprintf(tbuf, sizeof(tbuf), "TRADE PORTAL LV.%d",
+                            std::snprintf(tbuf, sizeof(tbuf), "Trade Portal · Lv.%d",
                                           economy_.TradePortalLevel());
-                            hud_ctx.world_hover_hint = "LMB/RMB: OPEN BUY / SELL / JOBS";
+                            hud_ctx.has_world_hover = true;
+                            hud_ctx.world_hover_title = tbuf;
+                            hud_ctx.world_hover_hint = "Click to open Buy, Sell, and Jobs";
                         } else if (IsInteractiveStation(target.midground)) {
-                            std::snprintf(tbuf, sizeof(tbuf), "%s LV.%d",
+                            std::snprintf(tbuf, sizeof(tbuf), "%s · Lv.%d",
                                           MidgroundName(target.midground),
                                           world_.GetStationLevel(overlay.hovered_tile.wrapped_x,
                                                                  overlay.hovered_tile.y));
-                            hud_ctx.world_hover_hint =
-                                "LMB/RMB: OPEN CRAFTING  |  MINE WITH TOOL";
+                            hud_ctx.has_world_hover = true;
+                            hud_ctx.world_hover_title = tbuf;
+                            hud_ctx.world_hover_hint = "Right-click to open crafting";
                         } else if (IsStorageContainer(target.midground)) {
                             std::snprintf(tbuf, sizeof(tbuf), "%s",
                                           MidgroundName(target.midground));
-                            hud_ctx.world_hover_hint = "LMB/RMB: OPEN STORAGE (16 SLOTS)";
+                            hud_ctx.has_world_hover = true;
+                            hud_ctx.world_hover_title = tbuf;
+                            hud_ctx.world_hover_hint = "Click to open storage (16 slots)";
                         } else if (IsBed(target.midground)) {
                             std::snprintf(tbuf, sizeof(tbuf), "%s",
                                           MidgroundName(target.midground));
-                            hud_ctx.world_hover_hint = "LMB/RMB: SLEEP IN BED (20X SPEED)";
-                        } else {
+                            hud_ctx.has_world_hover = true;
+                            hud_ctx.world_hover_title = tbuf;
+                            hud_ctx.world_hover_hint = "Right-click to sleep (20x speed)";
+                        } else if (target.midground == MidgroundType::kSteamGenerator) {
                             std::snprintf(tbuf, sizeof(tbuf), "%s",
                                           MidgroundName(target.midground));
-                            hud_ctx.world_hover_hint = "LMB: MINE/MOVE  |  RMB: USE/CANCEL";
+                            hud_ctx.has_world_hover = true;
+                            hud_ctx.world_hover_title = tbuf;
+                            hud_ctx.world_hover_hint = "Right-click with Coal to fuel generator";
                         }
-                        hud_ctx.world_hover_title = tbuf;
-                    } else if (IsFluid(target.foreground)) {
-                        const int wl = static_cast<int>(world_.GetWaterLevel(
-                            overlay.hovered_tile.wrapped_x, overlay.hovered_tile.y));
-                        char wbuf[48];
-                        std::snprintf(wbuf, sizeof(wbuf), "WATER (%d/8)", wl);
-                        hud_ctx.world_hover_title = wbuf;
-                        hud_ctx.world_hover_hint = "LMB SHORE/EMPTY SPACE TO MOVE";
-                    } else if (IsSolidOpaque(target.foreground)) {
-                        hud_ctx.world_hover_title = BlockName(target.foreground);
-                        hud_ctx.world_hover_hint =
-                            "LMB: QUEUE MINE  |  HOLD SPADE/PICK FOR SPEED";
-                    } else if (target.backwall != BlockType::kAir) {
-                        char bbuf[64];
-                        std::snprintf(bbuf, sizeof(bbuf), "%s WALL",
-                                      BlockName(target.backwall));
-                        hud_ctx.world_hover_title = bbuf;
-                        hud_ctx.world_hover_hint =
-                            backwall_exposed
-                                ? "LMB: PLACE BLOCK OR MINE BACKWALL"
-                                : "LMB: PLACE BLOCK OR MOVE  |  NEEDS 2 OPEN SIDES";
-                    } else {
-                        const ItemInfo& held = GetItemInfo(cur_worker.Items().ActiveItemId());
-                        hud_ctx.world_hover_title = "OPEN SKY";
-                        hud_ctx.world_hover_hint =
-                            (held.place_block != BlockType::kAir)
-                                ? "LMB: PLACE BLOCK (NEEDS ADJACENT WALL)"
-                                : "LMB: MOVE HERE  |  RMB: QUICK USE / PLANT";
                     }
                 }
             }
@@ -476,7 +458,7 @@ int Game::Run() {
                         if (ecosystem_.AttackCreature(
                                 hit_cid, AttackDamageForTool(active_item),
                                 cur_worker.Items())) {
-                            hud_.ShowToast("CREATURE DEFEATED - DROPS COLLECTED!");
+                            hud_.ShowToast("Creature defeated - drops collected!");
                         }
                         audio_.Trigger(SoundEvent::kMineHit, 0);
                     } else if (!IsSolidOpaque(clicked_tile.foreground) &&
@@ -486,7 +468,7 @@ int Game::Run() {
                                 world_.GetStationLevel(portal_.x, portal_.y), rules_)) {
                             hud_.OpenTradePortal(click_pick.wrapped_x, click_pick.y);
                         } else {
-                            hud_.ShowToast("EXPERT MODE: UPGRADE PORTAL TO LV.6 FIRST");
+                            hud_.ShowToast("Expert mode: Upgrade Portal to Lv.6 first");
                         }
                     } else if (!IsSolidOpaque(clicked_tile.foreground) &&
                                IsInteractiveStation(clicked_tile.midground) &&
@@ -499,7 +481,7 @@ int Game::Run() {
                                !holding_placeable && !is_mining_tool) {
                         if (clicked_tile.midground == MidgroundType::kPortalChest &&
                             !rules_.allow_portal_chests) {
-                            hud_.ShowToast("PORTAL CHEST DISABLED BY WORLD RULES");
+                            hud_.ShowToast("Portal Chest disabled by world rules");
                         } else {
                             hud_.OpenContainer(click_pick.wrapped_x,
                                                click_pick.y,
@@ -509,7 +491,7 @@ int Game::Run() {
                                    world_, click_pick.wrapped_x, click_pick.y,
                                    cur_worker.Items())) {
                         audio_.Trigger(SoundEvent::kChopWood, 0);
-                        hud_.ShowToast("HARVESTED PLANT!");
+                        hud_.ShowToast("Harvested plant!");
                     } else {
                         if (cur_worker.QueueOrToggleTile(
                                 world_, click_pick.wrapped_x, click_pick.y,
@@ -537,16 +519,16 @@ int Game::Run() {
                     } else if (hit_cid > 0) {
                         if (held_id == ItemId::kRazor &&
                             ecosystem_.ShaveYak(hit_cid, cur_worker.Items())) {
-                            hud_.ShowToast("SHAVED YAK FOR WOOL & MILK!");
+                            hud_.ShowToast("Shaved Yak for wool & milk!");
                             audio_.Trigger(SoundEvent::kCreatureTame, 0);
                         } else if (held_id == ItemId::kTinBucket &&
                                    ecosystem_.ScoopAquaticCreature(hit_cid,
                                                                    cur_worker.Items())) {
-                            hud_.ShowToast("SCOOPED AQUATIC CREATURE!");
+                            hud_.ShowToast("Scooped aquatic creature!");
                             audio_.Trigger(SoundEvent::kWaterSplash, 0);
                         } else if (ecosystem_.FeedCreature(hit_cid, held_id,
                                                            cur_worker.Items())) {
-                            hud_.ShowToast("FED CREATURE!");
+                            hud_.ShowToast("Fed creature!");
                             audio_.Trigger(SoundEvent::kCreatureTame, 0);
                         }
                     } else if (!IsSolidOpaque(clicked_tile.foreground) &&
@@ -555,7 +537,7 @@ int Game::Run() {
                                 world_.GetStationLevel(portal_.x, portal_.y), rules_)) {
                             hud_.OpenTradePortal(rpick.wrapped_x, rpick.y);
                         } else {
-                            hud_.ShowToast("EXPERT MODE: UPGRADE PORTAL TO LV.6 FIRST");
+                            hud_.ShowToast("Expert mode: Upgrade Portal to Lv.6 first");
                         }
                     } else if (!IsSolidOpaque(clicked_tile.foreground) &&
                                clicked_tile.midground == MidgroundType::kSteamGenerator &&
@@ -583,7 +565,7 @@ int Game::Run() {
                                TryPlantHeldItem(ecosystem_, world_, rpick.wrapped_x,
                                                 rpick.y, held_id)) {
                         cur_worker.Items().ConsumeActiveItem(1);
-                        hud_.ShowToast("PLANTED SEED/SAPLING!");
+                        hud_.ShowToast("Planted seed/sapling!");
                         audio_.Trigger(SoundEvent::kPlaceBlock, 0);
                     } else {
                         const ItemInfo& held = GetItemInfo(held_id);
@@ -677,6 +659,7 @@ int Game::Run() {
         }
 
         UpdateWindowTitle();
+        hud_.Update(0.0F, &cur_ref);
         hud_ctx.ambient_temp_c = cam_temp_c;
         hud_ctx.weather = weather;
         renderer_.DrawFrame(world_,

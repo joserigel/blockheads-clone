@@ -8,6 +8,8 @@
 #include "ecosystem.hpp"
 #include "game_rules.hpp"
 #include "storage.hpp"
+#include "ui_draw.hpp"
+#include "ui_font.hpp"
 #include "worker.hpp"
 #include "worker_manager.hpp"
 #include "world.hpp"
@@ -56,7 +58,7 @@ struct HudActionResult {
 
 class Hud {
 public:
-    void Update(float dt) noexcept;
+    void Update(float dt, const Worker* active_worker = nullptr) noexcept;
     void ShowToast(const std::string& message, float seconds = 2.6F);
 
     void ToggleProfile() noexcept;
@@ -117,15 +119,20 @@ public:
                           const World* world = nullptr,
                           StorageManager* storage = nullptr);
 
-    std::vector<BlockVertex> BuildVertices(int win_width,
-                                           int win_height,
-                                           const World& world,
-                                           const Worker& worker,
-                                           const WorldClock& clock,
-                                           float time_scale,
-                                           const HudContextState& ctx = {}) const;
+    void BuildDrawList(UiDrawList& out,
+                       const UiFontAtlas& font,
+                       int win_width,
+                       int win_height,
+                       const World& world,
+                       const Worker& worker,
+                       const WorldClock& clock,
+                       float time_scale,
+                       const HudContextState& ctx = {}) const;
 
 private:
+    void CloseModals() noexcept;
+    [[nodiscard]] bool HasActiveModal() const noexcept;
+
     bool profile_open_ = false;
     bool inventory_open_ = false;
     bool help_open_ = false;
@@ -150,6 +157,11 @@ private:
     SlotRef moving_slot_{};
     std::string toast_message_;
     float toast_timer_ = 0.0F;
+    ItemId last_held_id_ = ItemId::kNone;
+    int last_held_primary_ = -1;
+    int last_held_sub_ = -1;
+    std::string held_caption_text_;
+    float held_caption_timer_ = 0.0F;
 };
 
 }  // namespace blockheads

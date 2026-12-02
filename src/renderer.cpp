@@ -200,6 +200,149 @@ void main() {
 }
 )";
 
+constexpr const char* kUiRectVertexShaderSource = R"(
+#version 330 core
+layout (location = 0) in vec2 a_pos;
+layout (location = 1) in vec2 a_local;
+layout (location = 2) in vec2 a_half_size;
+layout (location = 3) in vec4 a_params;
+layout (location = 4) in vec4 a_top_color;
+layout (location = 5) in vec4 a_bot_color;
+layout (location = 6) in vec4 a_border_color;
+layout (location = 7) in vec2 a_uv;
+
+uniform mat4 u_mvp;
+
+out vec2 v_local;
+out vec2 v_half_size;
+out vec4 v_params;
+out vec4 v_top_color;
+out vec4 v_bot_color;
+out vec4 v_border_color;
+out vec2 v_uv;
+
+void main() {
+    gl_Position = u_mvp * vec4(a_pos, 0.0, 1.0);
+    v_local = a_local;
+    v_half_size = a_half_size;
+    v_params = a_params;
+    v_top_color = a_top_color;
+    v_bot_color = a_bot_color;
+    v_border_color = a_border_color;
+    v_uv = a_uv;
+}
+)";
+
+constexpr const char* kUiRectFragmentShaderSource = R"(
+#version 330 core
+in vec2 v_local;
+in vec2 v_half_size;
+in vec4 v_params;
+in vec4 v_top_color;
+in vec4 v_bot_color;
+in vec4 v_border_color;
+in vec2 v_uv;
+
+uniform sampler2D u_atlas;
+
+out vec4 frag_color;
+
+float SdRoundedBox(vec2 p, vec2 b, float r) {
+    vec2 q = abs(p) - b + vec2(r);
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+void main() {
+    float radius = v_params.x;
+    float border_w = v_params.y;
+    float feather = max(v_params.z, 0.75);
+    float highlight = v_params.w;
+
+    float dist = SdRoundedBox(v_local, v_half_size, radius);
+    float grad_t = clamp((v_local.y / max(v_half_size.y, 1.0)) * 0.5 + 0.5, 0.0, 1.0);
+    vec4 fill = mix(v_top_color, v_bot_color, grad_t);
+
+    if (v_uv.x >= 0.0) {
+        fill *= texture(u_atlas, v_uv);
+    }
+
+    if (feather > 1.5) {
+        float shadow_a = (1.0 - smoothstep(-feather * 0.25, feather, dist)) * fill.a;
+        if (shadow_a < 0.002) {
+            discard;
+        }
+        frag_color = vec4(fill.rgb, shadow_a);
+        return;
+    }
+
+    float outer_aa = 1.0 - smoothstep(-0.65, 0.65, dist);
+    if (outer_aa < 0.002) {
+        discard;
+    }
+
+    if (highlight > 0.001 && v_local.y < -v_half_size.y + border_w + 2.0) {
+        float edge_t = clamp((-v_half_size.y + border_w + 2.0 - v_local.y) * 0.5, 0.0, 1.0);
+        fill.rgb = mix(fill.rgb, vec3(1.0), highlight * edge_t);
+    }
+
+    vec4 out_col = fill;
+    if (border_w > 0.01 && v_border_color.a > 0.001) {
+        float border_mask = smoothstep(-border_w - 0.6, -border_w + 0.6, dist);
+        float fill_weight = fill.a * (1.0 - border_mask * v_border_color.a);
+        float brd_weight = border_mask * v_border_color.a;
+        float sum_w = fill_weight + brd_weight;
+        vec3 rgb = (sum_w > 0.001)
+                       ? (fill.rgb * fill_weight + v_border_color.rgb * brd_weight) / sum_w
+                       : fill.rgb;
+        float a = max(fill.a, brd_weight);
+        out_col = vec4(rgb, a);
+    }
+
+    out_col.a *= outer_aa;
+    if (out_col.a < 0.002) {
+        discard;
+    }
+    frag_color = out_col;
+}
+)";
+
+constexpr const char* kUiTextVertexShaderSource = R"(
+#version 330 core
+layout (location = 0) in vec2 a_pos;
+layout (location = 1) in vec2 a_uv;
+layout (location = 2) in vec4 a_color;
+
+uniform mat4 u_mvp;
+
+out vec2 v_uv;
+out vec4 v_color;
+
+void main() {
+    gl_Position = u_mvp * vec4(a_pos, 0.0, 1.0);
+    v_uv = a_uv;
+    v_color = a_color;
+}
+)";
+
+constexpr const char* kUiTextFragmentShaderSource = R"(
+#version 330 core
+in vec2 v_uv;
+in vec4 v_color;
+
+uniform sampler2D u_font;
+
+out vec4 frag_color;
+
+void main() {
+    vec4 tex = texture(u_font, v_uv);
+    float alpha = tex.a * v_color.a;
+    if (alpha < 0.002) {
+        discard;
+    }
+    frag_color = vec4(v_color.rgb, alpha);
+}
+)";
+
 constexpr std::array<float, 24> kFullscreenQuadVertices = {{
     -1.0F, -1.0F, 0.0F, 0.0F,
      1.0F, -1.0F, 1.0F, 0.0F,
@@ -255,6 +398,47 @@ void ConfigureBlockVertexAttributes() noexcept {
         GL_FALSE,
         stride,
         reinterpret_cast<const void*>(offsetof(BlockVertex, sky_light)));
+}
+
+void ConfigureUiRectVertexAttributes() noexcept {
+    constexpr GLsizei stride = static_cast<GLsizei>(sizeof(UiRectVertex));
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, stride,
+                          reinterpret_cast<const void*>(offsetof(UiRectVertex, x)));
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, stride,
+                          reinterpret_cast<const void*>(offsetof(UiRectVertex, lx)));
+    glEnableVertexAttribArray(2);
+    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, stride,
+                          reinterpret_cast<const void*>(offsetof(UiRectVertex, hw)));
+    glEnableVertexAttribArray(3);
+    glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, stride,
+                          reinterpret_cast<const void*>(offsetof(UiRectVertex, radius)));
+    glEnableVertexAttribArray(4);
+    glVertexAttribPointer(4, 4, GL_FLOAT, GL_FALSE, stride,
+                          reinterpret_cast<const void*>(offsetof(UiRectVertex, top_r)));
+    glEnableVertexAttribArray(5);
+    glVertexAttribPointer(5, 4, GL_FLOAT, GL_FALSE, stride,
+                          reinterpret_cast<const void*>(offsetof(UiRectVertex, bot_r)));
+    glEnableVertexAttribArray(6);
+    glVertexAttribPointer(6, 4, GL_FLOAT, GL_FALSE, stride,
+                          reinterpret_cast<const void*>(offsetof(UiRectVertex, brd_r)));
+    glEnableVertexAttribArray(7);
+    glVertexAttribPointer(7, 2, GL_FLOAT, GL_FALSE, stride,
+                          reinterpret_cast<const void*>(offsetof(UiRectVertex, u)));
+}
+
+void ConfigureUiTextVertexAttributes() noexcept {
+    constexpr GLsizei stride = static_cast<GLsizei>(sizeof(UiTextVertex));
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, stride,
+                          reinterpret_cast<const void*>(offsetof(UiTextVertex, x)));
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, stride,
+                          reinterpret_cast<const void*>(offsetof(UiTextVertex, u)));
+    glEnableVertexAttribArray(2);
+    glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, stride,
+                          reinterpret_cast<const void*>(offsetof(UiTextVertex, r)));
 }
 
 void UploadVertexBuffer(unsigned int& vao,
@@ -724,7 +908,7 @@ bool Renderer::Initialize() noexcept {
     glGetError();
 
     if (!InitializeWorldPipeline() || !InitializeSkyPipeline() ||
-        !InitializeMapPipeline()) {
+        !InitializeMapPipeline() || !InitializeUiPipeline()) {
         CleanupGraphicsResources();
         glfwDestroyWindow(window_);
         window_ = nullptr;
@@ -879,6 +1063,62 @@ bool Renderer::InitializeMapPipeline() noexcept {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glBindTexture(GL_TEXTURE_2D, 0);
+    return true;
+}
+
+bool Renderer::InitializeUiPipeline() noexcept {
+    if (!ui_rect_shader_.Compile(kUiRectVertexShaderSource,
+                                 kUiRectFragmentShaderSource) ||
+        !ui_text_shader_.Compile(kUiTextVertexShaderSource,
+                                 kUiTextFragmentShaderSource)) {
+        return false;
+    }
+
+    if (!ui_font_.Build()) {
+        std::cerr << "Failed to bake UI font atlas.\n";
+        return false;
+    }
+
+    glGenTextures(1, &font_texture_);
+    glGenVertexArrays(1, &ui_rect_vao_);
+    glGenBuffers(1, &ui_rect_vbo_);
+    glGenVertexArrays(1, &ui_text_vao_);
+    glGenBuffers(1, &ui_text_vbo_);
+    if (font_texture_ == 0 || ui_rect_vao_ == 0 || ui_rect_vbo_ == 0 ||
+        ui_text_vao_ == 0 || ui_text_vbo_ == 0) {
+        std::cerr << "Failed to allocate OpenGL resources for UI rendering.\n";
+        return false;
+    }
+
+    glBindTexture(GL_TEXTURE_2D, font_texture_);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D,
+                 0,
+                 GL_RGBA8,
+                 ui_font_.AtlasWidth(),
+                 ui_font_.AtlasHeight(),
+                 0,
+                 GL_RGBA,
+                 GL_UNSIGNED_BYTE,
+                 ui_font_.RgbaData().data());
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    glBindVertexArray(ui_rect_vao_);
+    glBindBuffer(GL_ARRAY_BUFFER, ui_rect_vbo_);
+    ConfigureUiRectVertexAttributes();
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindVertexArray(0);
+
+    glBindVertexArray(ui_text_vao_);
+    glBindBuffer(GL_ARRAY_BUFFER, ui_text_vbo_);
+    ConfigureUiTextVertexAttributes();
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindVertexArray(0);
+
     return true;
 }
 
@@ -1276,9 +1516,10 @@ void Renderer::RenderHudOverlay(const World& world,
         return;
     }
 
-    const std::vector<BlockVertex> verts = hud.BuildVertices(
-        win_w, win_h, world, worker, clock, time_scale, hud_ctx);
-    if (verts.empty()) {
+    ui_draw_list_.Clear();
+    hud.BuildDrawList(ui_draw_list_, ui_font_, win_w, win_h, world, worker,
+                      clock, time_scale, hud_ctx);
+    if (ui_draw_list_.batches.empty()) {
         return;
     }
 
@@ -1294,25 +1535,58 @@ void Renderer::RenderHudOverlay(const World& world,
                                        0.0F,
                                        -1.0F,
                                        1.0F);
-    world_shader_.Use();
-    world_shader_.SetInt("u_atlas", 0);
-    world_shader_.SetVec3("u_sky_light", glm::vec3(1.0F));
-    world_shader_.SetVec3("u_block_light", glm::vec3(1.0F));
-    world_shader_.SetMat4("u_mvp", ortho);
 
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, atlas_texture_);
-
-    glBindVertexArray(overlay_vao_);
-    glBindBuffer(GL_ARRAY_BUFFER, overlay_vbo_);
-    glBufferData(GL_ARRAY_BUFFER,
-                 static_cast<GLsizeiptr>(verts.size() * sizeof(BlockVertex)),
-                 verts.data(),
-                 GL_DYNAMIC_DRAW);
-    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(verts.size()));
+    if (!ui_draw_list_.rect_vertices.empty()) {
+        glBindBuffer(GL_ARRAY_BUFFER, ui_rect_vbo_);
+        glBufferData(
+            GL_ARRAY_BUFFER,
+            static_cast<GLsizeiptr>(ui_draw_list_.rect_vertices.size() *
+                                    sizeof(UiRectVertex)),
+            ui_draw_list_.rect_vertices.data(),
+            GL_STREAM_DRAW);
+    }
+    if (!ui_draw_list_.text_vertices.empty()) {
+        glBindBuffer(GL_ARRAY_BUFFER, ui_text_vbo_);
+        glBufferData(
+            GL_ARRAY_BUFFER,
+            static_cast<GLsizeiptr>(ui_draw_list_.text_vertices.size() *
+                                    sizeof(UiTextVertex)),
+            ui_draw_list_.text_vertices.data(),
+            GL_STREAM_DRAW);
+    }
     glBindBuffer(GL_ARRAY_BUFFER, 0);
-    glBindVertexArray(0);
 
+    bool active_set = false;
+    UiBatchKind active_kind = UiBatchKind::kRects;
+    for (const UiDrawBatch& batch : ui_draw_list_.batches) {
+        if (batch.count == 0U) {
+            continue;
+        }
+        if (!active_set || active_kind != batch.kind) {
+            active_set = true;
+            active_kind = batch.kind;
+            if (batch.kind == UiBatchKind::kRects) {
+                ui_rect_shader_.Use();
+                ui_rect_shader_.SetInt("u_atlas", 0);
+                ui_rect_shader_.SetMat4("u_mvp", ortho);
+                glActiveTexture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_2D, atlas_texture_);
+                glBindVertexArray(ui_rect_vao_);
+            } else {
+                ui_text_shader_.Use();
+                ui_text_shader_.SetInt("u_font", 0);
+                ui_text_shader_.SetMat4("u_mvp", ortho);
+                glActiveTexture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_2D, font_texture_);
+                glBindVertexArray(ui_text_vao_);
+            }
+        }
+        glDrawArrays(GL_TRIANGLES,
+                     static_cast<GLint>(batch.offset),
+                     static_cast<GLsizei>(batch.count));
+    }
+
+    glBindVertexArray(0);
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
 }
@@ -1424,9 +1698,31 @@ void Renderer::CleanupGraphicsResources() noexcept {
         glDeleteVertexArrays(1, &map_vao_);
         map_vao_ = 0;
     }
+    if (font_texture_ != 0) {
+        glDeleteTextures(1, &font_texture_);
+        font_texture_ = 0;
+    }
+    if (ui_rect_vbo_ != 0) {
+        glDeleteBuffers(1, &ui_rect_vbo_);
+        ui_rect_vbo_ = 0;
+    }
+    if (ui_rect_vao_ != 0) {
+        glDeleteVertexArrays(1, &ui_rect_vao_);
+        ui_rect_vao_ = 0;
+    }
+    if (ui_text_vbo_ != 0) {
+        glDeleteBuffers(1, &ui_text_vbo_);
+        ui_text_vbo_ = 0;
+    }
+    if (ui_text_vao_ != 0) {
+        glDeleteVertexArrays(1, &ui_text_vao_);
+        ui_text_vao_ = 0;
+    }
     world_shader_.Reset();
     sky_shader_.Reset();
     map_shader_.Reset();
+    ui_rect_shader_.Reset();
+    ui_text_shader_.Reset();
 }
 
 std::uint64_t Renderer::PackChunkKey(int wrapped_cx, int cy) noexcept {

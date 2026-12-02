@@ -100,11 +100,12 @@ add_executable(blockheads
     src/input.cpp
     src/renderer.cpp
     src/shader.cpp
+    src/ui_font.cpp
 )
 target_include_directories(blockheads PRIVATE src)
 target_link_libraries(blockheads PRIVATE blockheads_sim blockheads_graphics_dependencies glfw)
 if(WIN32)
-    target_link_libraries(blockheads PRIVATE winmm)
+    target_link_libraries(blockheads PRIVATE winmm gdi32)
 endif()
 
 include(CTest)
